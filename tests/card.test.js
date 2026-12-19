@@ -74,7 +74,7 @@ test("registers the exact download in the card picker and provides a normal edit
   }).entity, "weather.primary");
   const form = WeatherTilesCard.getConfigForm();
   const groups = form.schema.filter((item) => item.type === "expandable");
-  assert.deepEqual(groups.map((g) => g.title), ["Appearance", "Observed weather", "Alerts", "Navigation", "Advanced"]);
+  assert.deepEqual(groups.map((g) => g.title), ["Current conditions", "Forecast", "Layout", "Colors and gradients", "Text and icon colors", "Typography", "Weather icons", "Tile styling", "Wind footer", "Appearance defaults", "Daily observations", "Alerts", "Navigation", "Advanced"]);
   assert.ok(groups.every((g) => g.flatten === true));
   const fields = form.schema.flatMap((item) => item.schema || [item]);
   const byName = Object.fromEntries(fields.map((f) => [f.name, f]));
@@ -186,7 +186,7 @@ test("empty or cleared entity is blank, stops timers and disconnects", async (t)
   await wait();
   assert.equal(card._lastTileCount, 1);
   assert.ok(card._clockTimer);
-  card.setConfig({ entity: " ", observed_high_entity: "sensor.high" });
+  card.setConfig({ entity: " " });
   await wait();
   assert.equal(released, 1);
   assert.equal(card._rows.children.length, 0);
@@ -341,4 +341,97 @@ test("a provider gaining daily support can subscribe without reloading", async (
   card.hass = hass;
   await wait();
   assert.equal(calls, 1);
+});
+
+test("sensor-only setup subscribes to nothing, updates and clears cleanly",async(t)=>{
+  const hass=createHA({subscribeMessage(){assert.fail("No provider configured");}});
+  hass.states["sensor.t"]={state:"45",attributes:{unit_of_measurement:"°F"}};
+  const card=mounted(t,{temperature_entity:"sensor.t"},hass);
+  await wait();
+  assert.equal(card._status.hidden,true);
+  assert.equal(card._lastTileCount,1);
+  assert.match(card._rows.children[0].children[0].innerHTML,/45°/);
+  card.hass={...hass,states:{"sensor.t":{state:"unknown"}}};
+  await wait();
+  assert.equal(card._lastTileCount,0);
+  card.setConfig({observed_high_entity:"sensor.high"});
+  card.hass=hass;
+  await wait();
+  assert.equal(card._lastTileCount,1);
+  assert.match(card._rows.children[0].children[0].innerHTML,/↑ 60°/);
+});
+
+test("unavailable weather preserves its subscription and retained data through sensor recovery",async(t)=>{
+  const callbacks=[];
+  const hass=createHA({subscribeMessage(fn){callbacks.push(fn);return ()=>{};}});
+  const card=mounted(t,{entity:"weather.primary",temperature_entity:"sensor.t"},hass);
+  await wait();
+  callbacks[0]({forecast:[{date:date(),temperature:60}]});
+  const states={...hass.states,"weather.primary":{...entities["weather.primary"],state:"unavailable"}};
+  card.hass={...hass,states};
+  await wait();
+  assert.equal(card._lastTileCount,2);
+  assert.match(card._rows.children[0].children[0].innerHTML,/43°/);
+  card.hass={...hass,states:{...states,"sensor.t":{state:"50",attributes:{unit_of_measurement:"°F"}}}};
+  await wait();
+  assert.match(card._rows.children[0].children[0].innerHTML,/50°/);
+  assert.equal(callbacks.length,1);
+});
+
+test("switches sources in priority order and ignores obsolete lower-priority messages",async(t)=>{
+  const send={};
+  const hass=createHA({subscribeMessage(fn,msg){send[msg.entity_id]=fn;return ()=>{};}});
+  const states={...hass.states,"weather.other":{...entities["weather.other"],attributes:{temperature_unit:"°C"}}};
+  const card=mounted(t,{entity:"weather.primary",forecast_weather_entity:"weather.other",
+    forecast_entity:"sensor.daily"},{...hass,states});
+  await wait();
+  const row=(temperature)=>[{date:date(),temperature}];
+  send["weather.primary"]({forecast:row(44)});
+  await wait();
+  const today=()=>card._rows.children[0].children[1].innerHTML;
+  assert.match(today(),/44°/);
+  send["weather.other"]({forecast:row(10)});
+  await wait();
+  assert.match(today(),/50°/);
+  card.hass={...hass,states:{...states,"sensor.daily":{state:"ok",attributes:{daily:row(56)}}}};
+  await wait();
+  send["weather.other"]({forecast:row(20)});
+  await wait();
+  assert.match(today(),/56°/);
+  assert.equal(card._feeds.size,0);
+});
+
+test("appearance edits retain live data, existing DOM, and the forecast subscription",async(t)=>{
+  let total=0;
+  const hass=createHA({subscribeMessage(){total++;return ()=>{};}});
+  const cfg={entity:"weather.primary"};
+  const card=mounted(t,cfg,hass);
+  await wait();
+  const tile=card._rows.children[0].children[0];
+  card.preview=true;
+  card.setConfig({...cfg,heading_size:14,background_opacity:55});
+  await wait();
+  assert.equal(total,1);
+  assert.equal(card._note.hidden,false);
+  assert.equal(card._rows.style.properties.get("--title"),"14");
+  assert.equal(card._rows.children[0].children[0],tile);
+  card.preview=false;
+  assert.equal(card._note.hidden,true);
+});
+
+test("failed forecast retries without reloading or losing NOW",async(t)=>{
+  t.mock.timers.enable({apis:["Date","setTimeout"],now:Date.parse("2026-06-08T01:00:00Z")});
+  let attempts=0;
+  const card=mounted(t,{entity:"weather.primary"},createHA({subscribeMessage(fn){
+    if(++attempts===1) throw Error("temporary error");
+    fn({forecast:[{date:date(),temperature:55}]});
+    return ()=>{};
+  }}));
+  await wait();
+  assert.equal(card._lastTileCount,1);
+  t.mock.timers.tick(60100);
+  await wait();
+  assert.equal(attempts,2);
+  assert.equal(card._lastTileCount,2);
+  assert.equal(card._status.hidden,true);
 });

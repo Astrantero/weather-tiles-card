@@ -154,3 +154,72 @@ test("gap and minimum width are both included in wrap thresholds", () => {
   assert.deepEqual(balancedRows(8, 672, 84, 1), [4, 4]);
   assert.deepEqual(balancedRows(7, 360, 84, 8), [3, 4]);
 });
+
+const reading = (state, unit_of_measurement, age = 0) => ({ state, last_updated: new Date(now - age * 60000).toISOString(),
+  attributes: { unit_of_measurement } });
+const mixed = (overrides, sensors, condition = "unknown") => weatherTiles({ ...hass, states: {
+  "weather.home": { ...weather, state: condition, attributes: { ...weather.attributes, wind_bearing: 270 } }, ...sensors,
+} }, { ...config, ...overrides }, { rows }, now).tiles[0];
+
+for (const condition of ["unknown", "unavailable"]) {
+  test(condition + " conditions leave retained temperature, timestamp and wind available", () => {
+    const tile = mixed({}, {}, condition);
+    assert.equal(tile.icon, "");
+    assert.equal(tile.high, 35);
+    assert.equal(tile.wind, "W 12G21 mph");
+    assert.equal(tile.stamp, "11:25 PM");
+  });
+}
+
+test("independent overrides normalize units before combining speed, gust and direction", () => {
+  const tile = mixed({ temperature_entity: "sensor.t", wind_gust_entity: "sensor.g",
+    wind_bearing_entity: "sensor.b", condition_entity: "sensor.c" }, {
+    "sensor.t": reading("0","°C"), "sensor.g": reading("35.4","km/h"),
+    "sensor.b": reading("unavailable","°"), "sensor.c": reading("sunny") });
+  assert.equal(tile.high, 32);
+  assert.equal(tile.wind, "W 12G22 mph");
+  assert.equal(tile.icon, "mdi:weather-sunny");
+  assert.equal(tile.readings.wind_speed.source, "weather.home");
+  assert.equal(tile.readings.wind_gust.source, "sensor.g");
+});
+
+test("invalid units and values fall back independently, including bad condition names", () => {
+  const tile = mixed({temperature_entity:"sensor.t",wind_speed_entity:"sensor.w",condition_entity:"sensor.c",
+    wind_bearing_entity:"sensor.b"}, {"sensor.t":reading("52","kWh"),"sensor.w":reading("-1","mph"),
+    "sensor.c":reading("<unsafe>"),"sensor.b":reading("0","°")}, "rainy");
+  assert.equal(tile.high,35);
+  assert.equal(tile.wind,"N 12G21 mph");
+  assert.equal(tile.icon,"mdi:weather-rainy");
+});
+
+test("sensor-only readings support negative temperature, calm wind, and explicit observation time", () => {
+  const result = weatherTiles({ ...hass, states: { "sensor.t":reading("-5","°F"),
+    "sensor.w":reading(0,"mph"), "sensor.time":reading("2026-12-31T23:09:00-07:00") }},
+    {temperature_entity:"sensor.t", wind_speed_entity:"sensor.w", observation_time_entity:"sensor.time"}, undefined, now);
+  assert.equal(result.tiles.length,1);
+  assert.equal(result.tiles[0].high,-5);
+  assert.equal(result.tiles[0].wind,"Calm");
+  assert.equal(result.tiles[0].stamp,"11:09 PM");
+});
+
+test("fresh fallback wins over stale, both stale retain the preferred temperature", () => {
+  const sensors={"sensor.t":reading("8","°F",100),"sensor.w":reading("7","mph")};
+  const opts={temperature_entity:"sensor.t",wind_speed_entity:"sensor.w"};
+  assert.equal(mixed(opts,sensors).high,35);
+  const both=mixed(opts,{...sensors,"weather.home":{...weather,last_updated:new Date(now-110*60000).toISOString()}});
+  assert.equal(both.high,8);
+  assert.equal(both.stale,true);
+  assert.equal(both.expires,now+90*60000);
+  assert.equal(mixed({...opts,now_stale_minutes:0},sensors).high,8);
+});
+
+test("daily weather attributes require today's date, even with an unavailable condition", () => {
+  const attrs={...weather.attributes,observed_high:63,temperature_low_today:10,rain_today:0.3};
+  const obj={...weather,attributes:attrs,state:"unavailable"};
+  const tile=mixed({},{"weather.home":obj});
+  assert.equal(tile.observedHigh,63);
+  assert.equal(tile.low,10);
+  assert.equal(tile.precip,"0.30″");
+  attrs.measurement_date="2026-12-30";
+  assert.equal(mixed({},{"weather.home":obj}).observedHigh,null);
+});

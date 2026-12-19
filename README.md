@@ -8,31 +8,87 @@ A responsive weather forecast for Home Assistant. See current conditions, today�
 
 ## Install
 
-You need a weather entity with a daily forecast or an existing sensor with a dated `daily` list. This single JavaScript module includes the display and its configuration form. It works without button-card, card-mod, YAML packages, Jinja templates or a build step.
+For NOW, choose a weather entity or individual sensors. For forecasts, use a weather entity with daily forecasts or a sensor with a dated `daily` list. This single JavaScript module includes the display and its configuration form. It works without button-card, card-mod, YAML packages, Jinja templates or a build step.
 
 1. Copy this repository’s GitHub URL.
 2. In **HACS → ⋮ → Custom repositories**, paste the URL, choose **Dashboard**, then **Add**. If the repository is already available, skip this step.
 3. Find **Weather Tiles Card** in HACS, download the release and reload the browser. If you manage dashboard resources in YAML, use the JavaScript module URL shown by the installer.
-4. Go to **Edit dashboard → Add card → Weather Tiles Card**. Select your weather entity and save.
+4. Go to **Edit dashboard → Add card → Weather Tiles Card**. Choose a weather provider or sensors and save.
 
-For a manual install, copy `weather-tiles-card.js` into `/config/www/`. Register `/local/weather-tiles-card.js?v=0.2.0` as a JavaScript module in dashboard resources. Reload your browser. Keep a single resource entry for the card.
+For a manual install, copy `weather-tiles-card.js` into `/config/www/`. Register `/local/weather-tiles-card.js?v=0.3.0` as a JavaScript module in dashboard resources. Reload your browser. Keep a single resource entry for the card.
 
-## Upgrade from v0.1.1
+## Upgrade from v0.2.0
 
-Update the installed card, then reload the dashboard in each browser or app. Existing flat YAML keys and the card type stay the same. The visual editor now uses Home Assistant’s native configuration form. Older frontends without `getConfigForm()` may require YAML editing.
+Update the installed JavaScript module and reload each dashboard. Keep your existing card and YAML. The card still uses `custom:weather-tiles-card`, two blue gradients, a 120 px default tile and the same balanced rows. Automatic contrast can slightly change shades. The native editor requires a frontend with `getConfigForm()` support.
 
-## Set up the card
+## Quick start
 
-The card picker suggests an available weather entity, preferring one that provides daily forecasts. Clearing the weather entity leaves the card blank. A configured provider that stops responding shows a status message. Empty optional fields stay blank. A forecast of 0% is still shown.
+Choose a primary weather provider, individual sensors, or both. These examples use placeholder IDs. Replace them with your own. For a basic forecast only the first two lines are necessary.
 
-| Editor area | Controls |
-| --- | --- |
-| Main settings | Choose the weather entity, 1–14 forecast days starting today, and whether to include NOW. The default is NOW plus up to seven forecast days. |
-| Appearance | Show or hide the observation time and forecast dates independently. Choose height, width limits and spacing. |
-| Observed weather | Select daily high, low and accumulated rain sensors. The high and low can also adjust TODAY’s forecast. |
-| Alerts | Combine up to two NWS-style alert sensors. |
-| Navigation | Enter local paths for NOW, TODAY and later days. For example, `/dashboard-home/weather`. Leave paths empty to disable navigation. |
-| Advanced | Override the daily forecast feed, handle provider date labels and adjust the age limits for stale data. |
+```yaml
+type: custom:weather-tiles-card
+entity: weather.home
+height_mode: auto
+forecast_days: 7
+```
+
+### Mix sensors and weather attributes
+
+```yaml
+type: custom:weather-tiles-card
+entity: weather.home
+temperature_entity: sensor.temperature
+wind_gust_entity: sensor.wind_gust
+observed_high_entity: sensor.high_today
+observed_low_entity: sensor.low_today
+rain_today_entity: sensor.rain_today
+forecast_weather_entity: weather.local_forecast
+```
+
+For example, the thermometer reports 45°F, the weather entity reports 42°F and west wind at 12 mph, and the gust sensor reports 22 mph. NOW displays **45°** and **W 12G22 mph**. If the thermometer becomes unavailable, NOW uses 42°. An unavailable weather condition removes the condition icon unless a condition sensor supplies it. The card still reads each available attribute.
+
+### Use just sensors
+
+```yaml
+type: custom:weather-tiles-card
+temperature_entity: sensor.outdoor_temperature
+wind_speed_entity: sensor.wind_speed
+wind_bearing_entity: sensor.wind_direction
+```
+
+Clear the suggested primary weather provider to use just sensors. With no forecast source, the card shows NOW without a missing-forecast warning. To show just a forecast, choose a forecast provider and disable NOW. Clearing every source leaves the card blank.
+
+## How sources work
+
+Each configured sensor takes precedence over its matching weather attribute. Missing, unknown, invalid or incompatible readings fall back individually. Zero remains valid. A fresh weather reading takes precedence over a sensor known to be stale. If both are stale, the preferred reading remains and NOW shows STALE. Set `now_stale_minutes` to 0 to disable this age comparison. Sensors without a timestamp have unknown freshness.
+
+| Current conditions option | Values | Weather fallback |
+| --- | --- | --- |
+| `temperature_entity` | °C, °F or K | `temperature` |
+| `condition_entity` | Standard Home Assistant condition such as `partlycloudy` | Weather state |
+| `wind_speed_entity` | Speed | `wind_speed` or `wind` |
+| `wind_gust_entity` | Speed | `wind_gust_speed` or `wind_gust` |
+| `wind_bearing_entity` | Degrees from 0 to 360, compass point or VRB | `wind_bearing` or `wind_direction` |
+| `observation_time_entity` | ISO timestamp with offset, Unix seconds or milliseconds | Displayed temperature time, then latest selected observation |
+| `observed_high_entity` | Daily measured high | `observed_high` or `temperature_high_today` |
+| `observed_low_entity` | Daily measured low | `observed_low` or `temperature_low_today` |
+| `rain_today_entity` | Daily total in inches, mm or cm | `rain_today` or `precipitation_today` |
+
+Use explicit units on sensors where possible. Unitless values inherit the corresponding provider or system units. The card converts wind speeds before comparing gusts. Supported wind units include mph, km/h, m/s and knots. A gust appears when it exceeds sustained speed by at least 5 mph or its equivalent. A lone direction or gust can still be displayed.
+
+**Forecast priority** runs from `forecast_entity` (sensor with a dated `daily` list) to `forecast_weather_entity` (separate weather provider) to `entity` (primary provider). The first feed with usable data in the selected window supplies the forecast. Days from different feeds are never combined. A valid active subscription survives a change to an unknown weather condition. Failed subscriptions retry after a minute or when the provider changes.
+
+The current timestamp prioritizes a configured time sensor. Each live observation retains a separate age so a recent wind update cannot refresh an older temperature. If no true observation time exists, the entity update time is an estimate. Daily extremes and precipitation use the home calendar day instead of the live age threshold. This card cannot recover data a provider has removed.
+
+## Editor
+
+- **Current conditions** and **Daily observations** select overrides. **Forecast** selects alternate feeds. **Advanced** sets the stale thresholds.
+- **Layout** retains time, date, width, spacing and height controls. The first day is TODAY. Forecast days are a window of 1–14 days, constrained by the source.
+- **Colors and gradients** controls the two base colors, strength and direction. Zero strength creates a solid background.
+- **Text and icon colors** offers Automatic, High contrast or Custom. Automatic targets 4.5:1 and High contrast targets 7:1 for opaque tiles. Both can adjust background shades. Set Custom to keep exact colors, then unlink NOW and forecast colors if needed. Check the dashboard behind transparent tiles. Contrast warnings appear in editors that expose preview mode.
+- **Typography**, **Weather icons**, **Tile styling** and **Wind footer** adjust sizes, weights, icon gap, borders, transparency, shadows and footer colors. Text and icons scale down to fit small tiles.
+- **Appearance defaults** temporarily applies original settings to selected groups. Choose All to bypass all style overrides. Deselect to recover the saved custom values. Remove the corresponding YAML keys for a permanent reset. Sensors, layout, alerts and navigation are preserved.
+- **Alerts** combines up to two NWS-style alert sensors. **Navigation** accepts local dashboard paths.
 
 ### Layout and height
 
@@ -57,7 +113,7 @@ The default STALE limits are 90 minutes for observations and 720 minutes for for
 
 ## YAML reference
 
-The visual editor is sufficient for normal setup. The minimal configuration is the first two lines. Replace the sample entity ID with your own.
+The following example lists the layout, observation and navigation options. See the source keys above and the styling reference below.
 
 ```yaml
 type: custom:weather-tiles-card
@@ -89,9 +145,55 @@ utc_midnight_is_date: false
 # forecast_path: /dashboard-home/forecast
 ```
 
+## Appearance reference
+
+Use RGB lists such as `[11, 111, 180]` in YAML. Font weights are quoted strings. Sizes are nominal pixels before responsive scaling.
+
+| Option | Default | Range or values |
+| --- | --- | --- |
+| `now_color` | `[11, 111, 180]` | RGB list |
+| `forecast_color` | `[5, 59, 138]` | RGB list |
+| `gradient_strength` | `100` | 0–150 % |
+| `gradient_direction` | `"original"` | `original`, `vertical`, `horizontal`, `diagonal`, `reverse`, `custom` |
+| `gradient_angle` | `154` | 0–360 ° |
+| `text_mode` | `"auto"` | `auto`, `contrast`, `custom` |
+| `link_colors` | `true` | true or false |
+| `now_primary_color` | `[255, 255, 255]` | RGB list |
+| `now_secondary_color` | `[198, 230, 255]` | RGB list |
+| `now_icon_color` | `[255, 255, 255]` | RGB list |
+| `now_precip_color` | `[212, 236, 255]` | RGB list |
+| `now_wind_color` | `[237, 246, 255]` | RGB list |
+| `forecast_primary_color` | `[255, 255, 255]` | RGB list |
+| `forecast_secondary_color` | `[198, 230, 255]` | RGB list |
+| `forecast_icon_color` | `[255, 255, 255]` | RGB list |
+| `forecast_precip_color` | `[212, 236, 255]` | RGB list |
+| `forecast_wind_color` | `[237, 246, 255]` | RGB list |
+| `heading_size` | `18` | 12–21 px |
+| `stamp_size` | `9.5` | 8–12 px |
+| `temperature_size` | `30` | 22–35 px |
+| `secondary_size` | `15` | 10–18 px |
+| `precip_size` | `12` | 9–16 px |
+| `wind_size` | `11` | 8–13 px |
+| `heading_weight` | `"700"` | `400`, `500`, `600`, `700`, `800` |
+| `temperature_weight` | `"700"` | `400`, `500`, `600`, `700`, `800` |
+| `support_weight` | `"500"` | `400`, `500`, `600`, `700`, `800` |
+| `icon_size` | `27` | 17–30 px |
+| `icon_gap` | `5` | 0–14 px |
+| `corner_radius` | `11` | 0–28 px |
+| `border_width` | `0` | 0–4 px |
+| `border_color` | `[159, 198, 255]` | RGB list |
+| `background_opacity` | `100` | 30–100 % |
+| `shadow_strength` | `0` | 0–100 % |
+| `footer_mode` | `"auto"` | `auto`, `custom` |
+| `now_footer_color` | `[9, 77, 140]` | RGB list |
+| `forecast_footer_color` | `[7, 44, 100]` | RGB list |
+| `divider_width` | `1` | 0–4 px |
+| `divider_opacity` | `20` | 0–100 % |
+| `default_styles` | `[]` | `all`, `colors`, `foreground`, `typography`, `icons`, `styling`, `footer` |
+
 ## Troubleshooting
 
-- **Blank card** — Check the main weather entity. If the card is missing from the picker, check the resource and reload the browser.
+- **Blank card** — Verify at least one configured source has valid data, and enable NOW if you only use observation sensors. If the card is missing from the picker, check the resource and reload the browser.
 - **Only NOW** — Verify that your provider offers daily forecasts. Clear any unintended daily forecast override.
 - **Old editor** — Verify the installed version and check for a second, older copy in dashboard resources. Completely close and reopen the companion app.
 - **Reporting a problem** — Include the card version, Home Assistant frontend version, browser or companion app, weather integration and a redacted screenshot. Remove location and private identifiers.

@@ -1,5 +1,15 @@
 # Release notes
 
+## v0.3.0 · Appearance and flexible data sources
+
+- Use a primary weather entity, individual sensors or both. Valid attributes remain available when the weather condition is unknown or unavailable.
+- Resolve temperature, condition, gusts, wind speed and direction independently. Handle different units, stale readings and sensor recovery.
+- Choose a separate daily forecast provider. Preserve live subscriptions across condition changes and retry failed subscriptions.
+- Customize colors, contrast, gradients, text sizes and weights, icon spacing, borders, shadows, opacity and wind footers.
+- Restore original appearance by group without losing saved settings or sources.
+- Keep existing v0.2.0 YAML. Clear every data source to get a blank card. Clearing only the primary provider now leaves configured sensors active. Automatic contrast may adjust background shades.
+- The visual editor keeps native selectors and moves height settings to Layout. A single JavaScript module remains the installation file.
+
 ## v0.2.0 · Native editor and adjustable height
 
 - Search for entities using Home Assistant’s native pickers. Configure appearance, observations, alerts, navigation and advanced settings in separate expandable groups.
