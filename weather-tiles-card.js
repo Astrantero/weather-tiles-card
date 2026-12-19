@@ -327,7 +327,7 @@ const GAP = 8;
 const LOWEST_TILE = 72;
 const WIDEST_TILE = 140;
 const FORECAST_DAILY = 1;
-const CARD_TYPE = "weather-tiles-card-dev";
+const CARD_TYPE = "weather-tiles-card";
 const HEIGHTS = { compact: 96, standard: 120, large: 152, extra_large: 184 };
 const ICONS = {
   "clear-night": "night", cloudy: "cloudy", fog: "fog", hail: "hail",
@@ -1201,7 +1201,7 @@ if (globalThis.customElements && globalThis.window) {
   window.customCards = window.customCards || [];
   if (!window.customCards.some((card) => card.type === CARD_TYPE)) {
     window.customCards.push({
-      type: CARD_TYPE, name: "Weather Tiles Card (DEV)", preview: true,
+      type: CARD_TYPE, name: "Weather Tiles Card", preview: true,
       description: "Current weather and a daily forecast that balances its rows as the dashboard width changes.",
     });
   }
