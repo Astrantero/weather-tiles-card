@@ -99,3 +99,58 @@ test("optional NWS-style alert sensors combine titles and suppress expired/test 
   states["sensor.nws_two"].attributes.alerts.push({ Type: "Cancel", References: [{ identifier: "x" }] });
   assert.equal(weatherAlerts(states, cfg, now)[0].tier, 2);
 });
+
+test("clocks, date ordering and weekday names respect separate locale preferences", () => {
+  const localized = (locale) => weatherTiles({ ...hass, locale }, config, { rows }, now).tiles;
+  const british = localized({ language: "en-GB", time_format: "24", date_format: "language", time_zone: "server" });
+  assert.equal(british[0].stamp, "23:25");
+  assert.equal(british[1].stamp, "31/12");
+  const german = localized({ language: "de", time_format: "12", date_format: "MDY" });
+  assert.match(german[0].stamp, /11:25/);
+  assert.equal(german[1].stamp, "12/31");
+  assert.match(german[2].label, /^FR/);
+  assert.equal(localized({ language: "en", date_format: "DMY" })[1].stamp, "31/12");
+  const local = localized({ language: "en", time_zone: "local", time_format: "24" });
+  assert.equal(local[0].stamp, new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit", hourCycle: "h23" })
+    .format(Date.parse(weather.last_updated)));
+  assert.equal(local[1].key, "2026-12-31");
+  const system = localized({ language: "de", date_format: "system" });
+  assert.equal(system[1].stamp, new Intl.DateTimeFormat(undefined, { day: "numeric", month: "numeric", timeZone: "UTC" })
+    .format(Date.parse("2026-12-31T00:00:00Z")));
+  assert.doesNotThrow(() => localized({ language: "invalid!" }));
+});
+
+test("timestamps can be hidden and stale labels disabled or adjusted separately", () => {
+  const forecast = { rows, issued: now - 13 * 3600000 };
+  const hidden = { ...config, show_time: false, show_dates: false, now_stale_minutes: 4, forecast_stale_minutes: 0 };
+  const { tiles } = weatherTiles(hass, hidden, forecast, now);
+  assert.ok(tiles.every((tile) => tile.stamp === ""));
+  assert.deepEqual(tiles.map((t) => t.stale), [true, false, false, false]);
+  assert.deepEqual(weatherTiles(hass, { ...config, now_stale_minutes: 0 }, forecast, now).tiles.map((t) => t.stale),
+    [false, true, true, true]);
+});
+
+test("adjustable high and low apply only to TODAY, with defaults matching v0.1.1", () => {
+  const states = { ...hass.states, "sensor.h": { state: "60", attributes: { date: "2026-12-31" } },
+    "sensor.l": { state: "0", attributes: { date: "2026-12-31" } } };
+  const options = { ...config, observed_high_entity: "sensor.h", observed_low_entity: "sensor.l" };
+  const temps = (settings) => weatherTiles({ ...hass, states }, { ...options, ...settings }, { rows }, now).tiles
+    .map((tile) => [tile.high, tile.low]);
+  assert.deepEqual(temps({}), [[35, 0], [60, 26], [46, 25], [54, 28]]);
+  assert.deepEqual(temps({ adjust_high: false, adjust_low: true }), [[35, 0], [48, 0], [46, 25], [54, 28]]);
+  assert.deepEqual(weatherTiles(hass, {}, { rows }, now).tiles, []);
+});
+
+test("midnight scheduling respects both daylight saving transitions in Denver", async () => {
+  const { nextMidnight } = await import("../weather-tiles-card.js");
+  for (const [start, hours] of [["2026-03-08T00:00:00-07:00", 23], ["2026-11-01T00:00:00-06:00", 25]]) {
+    const ms = Date.parse(start);
+    assert.equal(nextMidnight("America/Denver", ms), ms + hours * 3600000);
+  }
+});
+
+test("gap and minimum width are both included in wrap thresholds", () => {
+  assert.deepEqual(balancedRows(8, 672, 84, 0), [8]);
+  assert.deepEqual(balancedRows(8, 672, 84, 1), [4, 4]);
+  assert.deepEqual(balancedRows(7, 360, 84, 8), [3, 4]);
+});
