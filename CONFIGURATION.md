@@ -117,13 +117,25 @@ Use **Weather → More station readings** to override any of the following on NO
 | Precipitation amount | `precipitation_entity` | `precipitation` |
 | Precipitation chance | `precipitation_probability_entity` | `precipitation_probability` |
 
-Use a sensor or numeric helper reporting the appropriate units. Percentages use 0–100. Temperatures, wind speeds and precipitation amounts follow dashboard units. Beaufort stays on its native scale. Pressure, visibility and ozone keep the source units. For sensors lacking units, set the proper unit in Home Assistant to avoid an incorrect assumption. Precipitation amount is a depth such as mm or inches. Use `rain_today_entity` for a gauge that totals rainfall since midnight.
+Use a sensor or numeric helper reporting the appropriate units. Percentages use 0–100. Temperatures, wind speeds and precipitation amounts follow dashboard units. Beaufort stays on its native scale. Pressure and visibility follow the Home Assistant pressure and distance settings when the source unit is known. Ozone and extra fields retain their source units. For sensors lacking units, set the proper unit in Home Assistant to avoid an incorrect assumption. Precipitation amount is a depth such as mm or inches. Use `rain_today_entity` for a gauge that totals rainfall since midnight.
 
 **Current readings** resolve independently. The selected sensor takes priority. A missing, invalid or unavailable value can fall back to the weather provider. If a current sensor is stale and the provider is fresh, the provider wins. A missing value with no fallback stays blank. **Sources** shows the entity and any fallback reason in the editor.
 
 **Daily measurements** must belong to today in Home Assistant’s time zone. The card checks measurement date, date, observation time, last reset and last update in that order for sensors. An unchanged daily high can remain useful for hours. Rain displays from 0.01 inch or its metric equivalent.
 
 **Forecasts** use the first usable daily list from the daily sensor, the separate forecast provider or the primary provider, in that order. The card skips missing dates. It does not combine dates from multiple feeds.
+
+## Automatic measurement units
+
+Home Assistant supplies temperature, wind speed, accumulated precipitation, pressure and distance units. The card uses distance for visibility. Each setting is read independently. The account’s number format controls decimal and grouping separators separately from physical units. Your profile can use a decimal comma with °F or a decimal point with °C. No additional YAML is needed.
+
+The card converts each available source before displaying the chosen reading. For reliable conversions, supply unit metadata on sensors and forecast rows. A sensor without units may inherit the provider’s units. When the pressure or visibility unit cannot be converted, the source value and any supplied unit remain visible. Beaufort winds remain on their own scale.
+
+## Language and region
+
+The card reads each viewer’s Home Assistant language. There is no extra language setting in YAML. Where available, Home Assistant supplies translated condition names, wind directions and headings. Weekdays use the viewer’s language. The card ships with an English catalog for its own labels and help. The offline guide includes partial language samples for testing.
+
+Changing the profile language leaves the system measurement units, selected sensors and stored configuration intact. Choose a number format in your profile if you want a specific decimal separator. See [contributing translations](CONTRIBUTING.md) to add a language.
 
 ## Elements
 
@@ -199,5 +211,5 @@ Selecting a preset replaces style overrides and keeps sources, navigation and la
 
 - **Forecast missing** Check that your provider supports daily forecasts, the selected days include data and at least one forecast reading is enabled.
 - **Unexpected temperature** Open Sources, check sensor freshness and units, then check Daily observations for TODAY’s corrections.
-- **Old editor** Reload the dashboard and check for duplicate production resources. In the browser console, `customElements.get("weather-tiles-card")?.version` should return `0.3.3`.
+- **Old editor** Reload the dashboard and check for duplicate production resources. In the browser console, `customElements.get("weather-tiles-card")?.version` should return `0.3.4`.
 - **Older dashboard** Existing explicit settings remain in effect. Verify both TODAY switches when upgrading from v0.3.1.

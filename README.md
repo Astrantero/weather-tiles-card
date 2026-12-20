@@ -6,6 +6,8 @@
 
 Trust your weather station for temperature and wind, but prefer your local forecast provider for everything else? Use both. **Each sensor you choose overrides just its matching observation.** You can also build the whole card from a single weather entity or use sensors alone.
 
+Your Home Assistant settings control units, numbers, dates and times. The card can also use translated weather conditions from Home Assistant. The editor currently ships in English.
+
 Start with one **NOW** tile, fill a wall display with the week ahead, or build a compact forecast for your phone. Change the readings, layout and styling in the **visual editor** and watch the preview update. No templates, extra cards or YAML required.
 
 [Quick start](#quick-start) · [Explore layouts](#what-would-you-put-on-your-dashboard) · [Browse the presets](#make-it-look-at-home) · [Configuration guide](CONFIGURATION.md)
@@ -121,7 +123,7 @@ Under **Behavior**, set freshness limits or make a tap on NOW open your full sta
 
 If the card is missing from search, open **Marketplace → ⋮ → Custom repositories**. Add `https://github.com/Astrantero/weather-tiles-card` under **Dashboard**. Search again, download and reload.
 
-For manual installation, copy [weather-tiles-card.js](https://github.com/Astrantero/weather-tiles-card/releases/latest/download/weather-tiles-card.js) into `/config/www/`. Under **Settings → Dashboards → ⋮ → Resources**, add `/local/weather-tiles-card.js?v=0.3.3` as a **JavaScript module**. Reload your browser. Use one production resource.
+For manual installation, copy [weather-tiles-card.js](https://github.com/Astrantero/weather-tiles-card/releases/latest/download/weather-tiles-card.js) into `/config/www/`. Under **Settings → Dashboards → ⋮ → Resources**, add `/local/weather-tiles-card.js?v=0.3.4` as a **JavaScript module**. Reload your browser. Use one production resource.
 
 Replace `weather.home` with your weather entity.
 
@@ -133,6 +135,6 @@ icon_style: dimensional
 
 </details>
 
-[Configuration and examples](CONFIGURATION.md) · [Release notes](CHANGELOG.md) · [Report an issue](https://github.com/Astrantero/weather-tiles-card/issues)
+[Configuration and examples](CONFIGURATION.md) · [Release notes](CHANGELOG.md) · [Contribute code or translations](CONTRIBUTING.md) · [Report an issue](https://github.com/Astrantero/weather-tiles-card/issues)
 
-**Early release · v0.3.3.** Examples use sample readings. Available measurements and forecast length depend on your Home Assistant entities.
+**Early release · v0.3.4.** Examples use sample readings. Available measurements and forecast length depend on your Home Assistant entities.

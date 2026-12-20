@@ -67,7 +67,7 @@ test("motion setting and accessibility preference are independent",()=>{
  a.parts=[{}];a.schedule(); assert.equal(a.frame,0);a.disconnect();assert.deepEqual(a.parts,[]);
 });
 test("every optional NOW field can come from a station alone and be hidden independently",()=>{
- const attrs={apparent_temperature:[10,"°C","50°"],dew_point:[0,"°C","32°"],humidity:[0,"%","0%"],pressure:[29.93,"inHg","29.93 inHg"],uv_index:[0,"","0"],cloud_coverage:[0,"%","0%"],visibility:[0,"km","0 km"],ozone:[310,"DU","310 DU"],precipitation:[25.4,"mm","1.00″"],precipitation_probability:[0,"%","0%"]};
+ const attrs={apparent_temperature:[10,"°C","50°"],dew_point:[0,"°C","32°"],humidity:[0,"%","0%"],pressure:[29.93,"inHg","29.93 inHg"],uv_index:[0,"","0"],cloud_coverage:[0,"%","0%"],visibility:[0,"km","0 mi"],ozone:[310,"DU","310 DU"],precipitation:[25.4,"mm","1.00″"],precipitation_probability:[0,"%","0%"]};
  assert.deepEqual(Object.keys(attrs).sort(),[...NOW_DETAILS].sort());
  for(const [key,[v,u,expected]] of Object.entries(attrs)){
   const id="sensor."+key,opts={entity:"",forecast_days:0,[key+"_entity"]:id,icon_style:"dimensional"};

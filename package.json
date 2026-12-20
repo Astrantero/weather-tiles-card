@@ -1,9 +1,11 @@
 {
   "name": "weather-tiles-card",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test"
+    "build": "node scripts/build.mjs",
+    "build:dev": "node scripts/build.mjs --dev",
+    "test": "node scripts/build.mjs --check && node --test"
   }
 }

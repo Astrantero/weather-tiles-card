@@ -1,5 +1,15 @@
 # Release notes
 
+## v0.3.4 · Local units, number formats and language support
+
+- Use available Home Assistant translations for weather conditions, headings and wind directions. English fills gaps. Long headings can place the date or time on a second line.
+- Move card and editor text into an English catalog. Support partial translations and regional variants. The offline guide includes sample translations for testing.
+- Organize the source by feature. A repeatable build still delivers a single JavaScript file through Marketplace.
+
+- Inherit the Home Assistant unit system for NOW, daily forecasts and the Sources panel. Respect the explicit rainfall unit independently of distance. Convert pressure and visibility when units are available.
+- Use the viewer’s number format for decimal and grouping separators. Keep the existing time, date and weekday preferences.
+- Existing configurations require no new settings. The offline guide includes controls to simulate switching units and profile formats.
+
 ## v0.3.3 · Dimensional icons and weather station readings
 
 - Choose Static, Subtle or Dynamic motion for 15 weather conditions plus separate unknown and unavailable icons. Automatic contrast adapts to each surface. Reduced motion disables animation.
