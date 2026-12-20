@@ -198,3 +198,50 @@ test("extra daily readings refresh if a sensor reports after the editor opens",(
  e.hass={states:{"sensor.forecast":{attributes:{daily:[{snowfall:0}]}}}};
  assert.ok(e.$("field-attr:snowfall"));
 });
+
+test("dimensional controls follow the icon style and survive all eight presets",()=>{
+ const e=editor();
+ e.$("tab-Appearance").onclick();
+ assert.equal(e.$("row-icon_motion").hidden,true);
+ e.edit("icon_style","dimensional");
+ assert.equal(e.$("row-icon_motion").hidden,false);
+ assert.equal(e.$("input-icon_motion").value,"subtle");
+ e.edit("icon_motion","dynamic");
+ e.edit("icon_contrast","light");
+ for(const name of ["clear","range","station","minimal","daylight","gold","contrast","signature"]){
+   e.selectPreset(name);
+   assert.equal(e.config.icon_style,"dimensional");
+   assert.equal(e.config.icon_motion,"dynamic");
+   assert.equal(e.config.icon_contrast,"light");
+ }
+ e.edit("icon_style","classic");
+ assert.equal(e.$("row-icon_contrast").hidden,true);
+ e.undo();assert.equal(e.$("row-icon_contrast").hidden,false);
+});
+test("station overrides appear in the editor and enable a new reading with a custom list",()=>{
+ const e=editor({now_elements:["icon"]});
+ const ids=["apparent_temperature","humidity","dew_point","pressure","uv_index","cloud_coverage","visibility","ozone","precipitation","precipitation_probability"];
+ for(const id of ids)assert.ok(e.$("input-"+id+"_entity"));
+ e.edit("humidity_entity","sensor.humidity");
+ assert.deepEqual(e.config.now_elements,["icon","humidity"]);
+ e.$("tab-Elements").onclick();
+ assert.equal(e.$("field-humidity").checked,true);
+ for(const id of ids)assert.ok(e.$("field-"+id));
+ e.$("forecast-fields").onclick();
+ for(const id of [...ids,"is_daytime","forecast_time"])assert.ok(e.$("field-"+id));
+});
+
+test("extra forecast parameters remain selectable when a secondary provider fails",async()=>{
+ const e=editor({forecast_weather_entity:"weather.alt"});
+ let released=0;
+ e.hass={states:{},connection:{subscribeMessage(cb,m){
+   if(m.entity_id==="weather.alt")throw new Error("offline");
+   cb({forecast:[{freezing_level:2500,freezing_level_unit:"m"}]});
+   return ()=>{released++};
+ }}};
+ e.$("tab-Elements").onclick();e.$("forecast-fields").onclick();
+ await new Promise(setImmediate);
+ assert.ok(e.$("field-attr:freezing_level"));
+ e.$("tab-Sources").onclick();await new Promise(setImmediate);
+ assert.equal(released,1);
+});

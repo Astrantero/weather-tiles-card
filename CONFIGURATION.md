@@ -11,6 +11,10 @@ Use the visual editor for everyday changes. Open a section for its controls. Num
 ```yaml
 type: custom:weather-tiles-card
 temperature_entity: sensor.station_temperature
+humidity_entity: sensor.station_humidity
+dew_point_entity: sensor.station_dew_point
+pressure_entity: sensor.station_pressure
+uv_index_entity: sensor.station_uv
 wind_speed_entity: sensor.station_wind_speed
 wind_bearing_entity: sensor.station_wind_direction
 rain_today_entity: sensor.rain
@@ -22,6 +26,8 @@ forecast_days: 0
 ```yaml
 type: custom:weather-tiles-card
 entity: weather.home
+icon_style: dimensional
+icon_motion: subtle
 temperature_entity: sensor.station_temperature
 observed_high_entity: sensor.high_today
 observed_low_entity: sensor.low_today
@@ -94,6 +100,25 @@ A percentage is the probability of precipitation. The amount is the predicted ac
 | `forecast_entity` | Optional sensor with a `daily` attribute containing a list of dated objects. Each needs `date` or `datetime`. Common values include `temperature`, `templow`, `condition` and `precipitation_probability`. |
 | `utc_midnight_is_date` | Defaults to false. Turn on if your provider uses midnight UTC as a calendar date and forecasts appear one day early. |
 
+### More station readings
+
+Use **Weather → More station readings** to override any of the following on NOW. A newly assigned override enables that reading in the editor. Turn it off under **Elements → NOW** to hide it without deleting its source. With YAML, an explicit `now_elements` list always determines visibility.
+
+| Measurement | Sensor setting | Element key |
+| --- | --- | --- |
+| Feels like | `apparent_temperature_entity` | `apparent_temperature` |
+| Relative humidity | `humidity_entity` | `humidity` |
+| Dew point | `dew_point_entity` | `dew_point` |
+| Pressure | `pressure_entity` | `pressure` |
+| Cloud cover | `cloud_coverage_entity` | `cloud_coverage` |
+| UV index | `uv_index_entity` | `uv_index` |
+| Visibility | `visibility_entity` | `visibility` |
+| Ozone | `ozone_entity` | `ozone` |
+| Precipitation amount | `precipitation_entity` | `precipitation` |
+| Precipitation chance | `precipitation_probability_entity` | `precipitation_probability` |
+
+Use a sensor or numeric helper reporting the appropriate units. Percentages use 0–100. Temperatures, wind speeds and precipitation amounts follow dashboard units. Beaufort stays on its native scale. Pressure, visibility and ozone keep the source units. For sensors lacking units, set the proper unit in Home Assistant to avoid an incorrect assumption. Precipitation amount is a depth such as mm or inches. Use `rain_today_entity` for a gauge that totals rainfall since midnight.
+
 **Current readings** resolve independently. The selected sensor takes priority. A missing, invalid or unavailable value can fall back to the weather provider. If a current sensor is stale and the provider is fresh, the provider wins. A missing value with no fallback stays blank. **Sources** shows the entity and any fallback reason in the editor.
 
 **Daily measurements** must belong to today in Home Assistant’s time zone. The card checks measurement date, date, observation time, last reset and last update in that order for sensors. An unchanged daily high can remain useful for hours. Rain displays from 0.01 inch or its metric equivalent.
@@ -116,18 +141,32 @@ forecast_elements: [high, low, icon, precipitation_probability, wind, wind_beari
 ```
 
 - On either list, add `condition`, `apparent_temperature`, `humidity`, `dew_point`, `pressure`, `cloud_coverage` or `uv_index`.
-- NOW also offers `visibility` and `ozone`. Forecasts also offer `precipitation` for the amount.
+- Both lists accept `visibility`, `ozone`, `precipitation` and `precipitation_probability`. Some providers supply these on only one type of tile. The card never copies NOW data into future days.
+- Choose `forecast_time` for the local time of a forecast’s `datetime`, if it includes a time and zone. Choose `is_daytime` for Day or Night if a daily row includes that flag. It is more common in twice-daily feeds. The card still requests daily forecasts and shows at most one row per date.
+- The main forecast fields `high` and `low` read `temperature` and `templow`. The `wind_gust` switch uses `wind_gust_speed`. With both speed and gust shown, the compact footer normally adds a gust when it exceeds the speed by at least 5 mph or its equivalent. Select gust alone for smaller gusts.
+- The standard field names come from [Home Assistant’s weather entity reference](https://contributors.home-assistant.io/core/entities/weather/). Source units format readings. Resource identifiers and integration metadata stay out of the display.
 - Under **Provider extras**, choose additional simple measurements exposed by the entity or daily rows. For example, if the provider supplies `solar_radiation`, add `"attr:solar_radiation"`. Units are taken from the matching `_unit` attribute when present. Nested lists, objects and administrative metadata are excluded.
 - `show_time` and `show_dates` are independent switches. Displayed dates and times follow locale settings. The day boundary follows Home Assistant's home time zone.
 - A selected reading appears only when supplied. With no displayable measurements, a tile is omitted.
 
 ## Appearance
 
+### Weather icons
+
+| Option | Choices |
+| --- | --- |
+| `icon_style` | `dimensional` for layered SVG artwork, `classic` for Home Assistant icons. Newly added cards from the picker request Dimensional. An omitted key preserves Classic on existing cards and manual YAML. |
+| `icon_motion` | `static`, `subtle` (default) or `dynamic`. All three use the same shading. A device’s reduced-motion preference keeps icons still. Motion pauses when the card or page is out of view. |
+| `icon_contrast` | `auto` (default) considers NOW and forecasts independently. Choose `light` for a light background or `dark` for a dark background if wallpaper or a custom theme interferes. |
+
+The Dimensional set covers all 15 standard conditions. Exceptional uses a warning triangle. Unknown has a question mark in a solid ring and unavailable has a broken ring. A station without a sky source leaves the icon space free. Classic supports custom single-color icons. Presets preserve style, motion and contrast choices. A full appearance reset restores Classic.
+
+
 **Follow Home Assistant theme** (`follow_theme`) defaults to false. When enabled, dashboard colors take priority over preset colors. Turn it off to recover the preset palette. **No background** uses dashboard text and accent colors on the underlying surface.
 
 | `preset` | Best for |
 | --- | --- |
-| `signature` | Astrantero blues, white type and gold forecast icons. Default. |
+| `signature` | Astrantero blues and white type. Default. |
 | `minimal` | Flat, soft backgrounds and lighter type. |
 | `daylight` | A bright NOW tile beside navy forecasts. |
 | `gold` | Navy tiles with gold icons and trim. |
@@ -145,7 +184,7 @@ Selecting a preset replaces style overrides and keeps sources, navigation and la
 | Sizing | `height_mode` defaults to `auto`. For `manual` in Sections, save and reopen the dashboard Layout tab. `tile_size` supports `compact` (96 px), `standard` (120 px), `large` (152 px), `extra_large` (184 px) or `custom` with `tile_height` (80–320 px). Additional detail rows increase the space required. |
 | Wrapping | `minimum_card_width` and `maximum_card_width` default to 84 and 140 px. `column_gap` and `row_gap` default to 8 px. Raise the minimum for long readings. The card uses the fewest rows that fit, with shorter rows first. |
 | Backgrounds | `now_color` and `forecast_color` accept RGB arrays such as `[7, 26, 64]`. Adjust `gradient_strength`, `gradient_direction`, `gradient_angle` and `background_opacity`. Zero gradient strength gives a solid color. |
-| Text and icons | `text_mode` accepts `auto`, `contrast` or `custom`. In custom mode, turn off `link_colors` for separate palettes. Combine `now_` or `forecast_` with `primary_color`, `secondary_color`, `precip_color`, `icon_color` and `wind_color`. Check translucent colors on the actual dashboard. |
+| Text and icons | `text_mode` accepts `auto`, `contrast` or `custom`. In custom mode, turn off `link_colors` for separate palettes. Icon color overrides apply to Classic. Combine `now_` or `forecast_` with `primary_color`, `secondary_color`, `precip_color`, `icon_color` and `wind_color`. Check translucent colors on the actual dashboard. |
 | Sizes and weights | `heading_size`, `stamp_size`, `temperature_size`, `secondary_size`, `precip_size`, `wind_size`, `icon_size` and `icon_gap`. Use `heading_weight`, `temperature_weight` and `support_weight` for emphasis. The layout scales text to fit. |
 | Edges | `corner_radius`, `border_width`, `border_color` and `shadow_strength`. |
 | Wind | Set `footer_mode` to `custom` for `now_footer_color` and `forecast_footer_color`. Adjust `divider_width` and `divider_opacity`. |
@@ -160,5 +199,5 @@ Selecting a preset replaces style overrides and keeps sources, navigation and la
 
 - **Forecast missing** Check that your provider supports daily forecasts, the selected days include data and at least one forecast reading is enabled.
 - **Unexpected temperature** Open Sources, check sensor freshness and units, then check Daily observations for TODAY’s corrections.
-- **Old editor** Reload the dashboard and check for duplicate production resources. In the browser console, `customElements.get("weather-tiles-card")?.version` should return `0.3.2`.
+- **Old editor** Reload the dashboard and check for duplicate production resources. In the browser console, `customElements.get("weather-tiles-card")?.version` should return `0.3.3`.
 - **Older dashboard** Existing explicit settings remain in effect. Verify both TODAY switches when upgrading from v0.3.1.

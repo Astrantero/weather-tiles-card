@@ -1,5 +1,12 @@
 # Release notes
 
+## v0.3.3 · Dimensional icons and weather station readings
+
+- Choose Static, Subtle or Dynamic motion for 15 weather conditions plus separate unknown and unavailable icons. Automatic contrast adapts to each surface. Reduced motion disables animation.
+- Connect independent station sensors for humidity, dew point, pressure, UV, feels like, cloud cover, visibility, ozone, precipitation amount and precipitation probability. See the source and fallback reason in the editor.
+- Choose current and daily forecast readings separately. Show extra scalar fields when supplied. Forecasts can include a timestamp and day or night flag. Keep both observed adjustments to TODAY even with NOW hidden.
+- **Upgrading** Existing cards keep Classic icons. Select **Appearance → Weather icons → Dimensional** to enable the artwork. New cards added through the picker request Dimensional with Subtle motion. The production filename and card type are unchanged.
+
 ## v0.3.2 · Choose your readings
 
 - Choose NOW and forecast readings independently. Show provider extras, collapse unused rows and label a single observed extreme High or Low on NOW. TODAY and later forecasts keep temperatures free of visible labels.

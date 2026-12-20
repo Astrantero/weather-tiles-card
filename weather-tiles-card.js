@@ -1,4 +1,4 @@
-/* Weather Tiles Card 0.3.2. The source file is also the release asset. */
+/* Weather Tiles Card 0.3.3. The source file is also the release asset. */
 const hasOwn = (obj,key) => Object.prototype.hasOwnProperty.call(obj,key);
 const STYLES = `
 :host { display: block; width: 100%; min-width: 0; }
@@ -114,6 +114,7 @@ a.wx-tile:focus-visible {
   display: block; position: relative; line-height: 0;
   width: var(--wx-ico) !important; height: var(--wx-ico) !important;
 }
+.wx .wx-symbol > svg { display:block;width:100%;height:100%;overflow:visible;pointer-events:none }
 .wx .wx-symbol > ha-icon {
   position: absolute !important; top:0!important;left:0!important;
   display: block !important; margin: 0 !important; padding: 0 !important;
@@ -214,6 +215,9 @@ const APPEARANCE = [
     PICK("support_weight", "Supporting text weight", "500", weights),
   ]],
   ["icons", "Weather icons", [
+    PICK("icon_style","Icon style","classic",{classic:"Classic",dimensional:"Dimensional"}),
+    PICK("icon_motion","Animation","subtle",{static:"Static",subtle:"Subtle",dynamic:"Dynamic"}),
+    PICK("icon_contrast","Icon contrast","auto",{auto:"Automatic",light:"Light background",dark:"Dark background"}),
     SIZE("icon_size", "Weather icon size", 27, 17, 30), SIZE("icon_gap", "Gap before precipitation", 5, 0, 14),
   ]],
   ["styling", "Tile styling", [
@@ -255,12 +259,28 @@ const FIELD_NAMES = {
   wind:"Wind footer", wind_speed:"Wind speed", wind_gust:"Wind gust", wind_bearing:"Wind direction",
   apparent_temperature:"Feels like",humidity:"Humidity",dew_point:"Dew point",pressure:"Pressure",
   cloud_coverage:"Cloud cover",uv_index:"UV index",visibility:"Visibility",ozone:"Ozone",
-  observation_time:"Observation time"
+  observation_time:"Observation time",is_daytime:"Day or night",forecast_time:"Forecast time"
 };
 const WEATHER_KEYS=["apparent_temperature","humidity","dew_point","pressure","cloud_coverage","uv_index"];
+// Match frontend weather keys. Vendor-specific scalar attributes are discovered separately.
+const NOW_DETAILS=[...WEATHER_KEYS,"visibility","ozone","precipitation","precipitation_probability"];
+const FUTURE_DETAILS=[...WEATHER_KEYS,"precipitation","visibility","ozone","forecast_time","is_daytime"];
+const detailKeys=kind=>kind==="now"?NOW_DETAILS:FUTURE_DETAILS;
+const overrideKeys=NOW_DETAILS.map(k=>k+"_entity");
+const percentages=["humidity","cloud_coverage","precipitation_probability"];
+const asDetail=(key,raw,unit)=>{
+  const v=numeric(raw);
+  if(v===null)return null;
+  const u=unitKey(unit);
+  if(percentages.includes(key))return v>=0&&v<=100&&(!u||u==="%")?v:null;
+  if(key==="pressure" && (v<=0 || u&&!["pa","hpa","kpa","bar","mbar","mb","inhg","mmhg","psi","cbar"].includes(u)))return null;
+  if(key==="visibility" && u&&!["km","mi","ft","m","yd","nmi"].includes(u))return null;
+  if(key==="uv_index" && u&&!["uv","uvi","index","uvindex"].includes(u))return null;
+  return v>=0?v:null;
+};
 const STATION=["apparent_temperature","humidity","dew_point","uv_index"];
 const shorthand = {apparent_temperature:"Feels",dew_point:"Dew pt",cloud_coverage:"Cloud",uv_index:"UV",
-  pressure:"Pressure",precipitation:"Precip",visibility:"Vis."};
+  precipitation_probability:"Chance",forecast_time:"Time",is_daytime:"Period",pressure:"Pressure",precipitation:"Precip",visibility:"Vis."};
 const textValue = v => typeof v === "number" ? Number.isFinite(v) : typeof v === "boolean" ||
   (typeof v === "string" && v.trim() && !/^(unknown|unavailable|none|null)$/i.test(v.trim()));
 function extraKey(key) {
@@ -272,27 +292,39 @@ function fieldsFor(c,kind) {
   const active=Array.isArray(arr) ? arr : BASE_FIELDS[kind];
   const result=new Set(active.filter(k=>typeof k==="string"));
   if (preset(c)==="station" && !Array.isArray(arr)) STATION.forEach(k=>result.add(k));
+  if(kind==="now"&&!Array.isArray(arr))for(const k of NOW_DETAILS)if(c[k+"_entity"])result.add(k);
+  // Preserve a previously selected provider-specific day/night value.
+  if(kind==="forecast"&&result.delete("attr:is_daytime"))result.add("is_daytime");
   return result;
 }
 function weatherLabel(v){
-  return textValue(v) ? String(v).replace(/_/g," ").replace(/^partlycloudy$/,"partly cloudy").replace(/^./,x=>x.toUpperCase()) : "";
+  return textValue(v) ? String(v).replace(/[_-]/g," ").replace(/^partlycloudy$/,"partly cloudy").replace(/^./,x=>x.toUpperCase()) : "";
 }
-function detailsFor(c,kind,data,units,tempUnit,meta={}) {
+function detailsFor(c,kind,data,units,tempUnit,meta={},format) {
   const selected=fieldsFor(c,kind);
   const result=[];
-  for(const key of [...WEATHER_KEYS,...(kind==="now"?["visibility","ozone"]:["precipitation"]),...Array.from(selected).filter(k=>k.startsWith("attr:"))]) {
+  for(const key of [...detailKeys(kind),...Array.from(selected).filter(k=>k.startsWith("attr:"))]) {
     if(!selected.has(key))continue;
     const custom=key.startsWith("attr:"), id=custom?key.slice(5):key;
     if(custom && !extraKey(id))continue;
+    if(id==="forecast_time"){
+      const stamp=instant(data.datetime);
+      if(stamp!==null && format)result.push(["Time",format.time(stamp)]);
+      continue;
+    }
+    if(id==="is_daytime"){
+      if(typeof data.is_daytime==="boolean")result.push(["Period",data.is_daytime?"Day":"Night"]);
+      continue;
+    }
     if(!hasOwn(data,id)||!textValue(data[id]))continue;
     const raw=data[id],value=numeric(raw);
     if(!custom && value===null)continue;
     let display=String(raw).trim();
     if(id==="apparent_temperature"||id==="dew_point"){
-      const converted=convertTemperature(value,tempUnit,units.temperature);
+      const converted=convertTemperature(value,data[id+"_unit"]||tempUnit,units.temperature);
       if(converted===null)continue;
       display=degrees(converted);
-    } else if(id==="humidity"||id==="cloud_coverage"){
+    } else if(percentages.includes(id)){
       if(value<0||value>100)continue;
       display=Math.round(value)+"%";
     } else if(id==="precipitation"){
@@ -310,7 +342,7 @@ function detailsFor(c,kind,data,units,tempUnit,meta={}) {
 function visibleWind(raw,fields,src,target){
   if(!fields.has("wind"))return "";
   return windLabel({
-    wind_speed_unit:raw.wind_speed_unit,
+    wind_speed_unit:raw.wind_speed_unit,wind_gust_speed_unit:raw.wind_gust_speed_unit,
     wind_speed:fields.has("wind_speed")?firstNumber(raw.wind_speed,raw.wind):null,
     wind_gust_speed:fields.has("wind_gust")?firstNumber(raw.wind_gust_speed,raw.wind_gust):null,
     wind_bearing:fields.has("wind_bearing")?compass(raw.wind_bearing)||compass(raw.wind_direction):null,
@@ -471,7 +503,7 @@ const ICONS = {
 };
 const DIRECTIONS = "N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW".split(" ");
 const WIND_TO_MPH = new Map([
-  ["mph", 1], ["mi/h", 1], ["km/h", 1 / 1.609344], ["kph", 1 / 1.609344],
+  ["ft/s", 3600/5280], ["mph", 1], ["mi/h", 1], ["km/h", 1 / 1.609344], ["kph", 1 / 1.609344],
   ["m/s", 2.23693629], ["kn", 1.15077945], ["kt", 1.15077945],
   ["kts", 1.15077945], ["knots", 1.15077945],
 ]);
@@ -632,22 +664,351 @@ function compass(bearing) {
   return DIRECTIONS[Math.round(degrees / 22.5) % 16];
 }
 
+// Beaufort is an ordinal scale. Keep its native values instead of implying a precise speed.
+const isBft=unit=>["beaufort","bft"].includes(unitKey(unit));
+function windValue(value,unit,target){
+  if(isBft(unit))return Number.isInteger(value)&&value>=0&&value<=12?value:null;
+  return convertDistance(value,unit,target,WIND_TO_MPH);
+}
+
 function windLabel(data, defaultSourceUnit, displayUnit) {
   const src = data.wind_speed_unit || defaultSourceUnit;
   const target = WIND_TO_MPH.has(unitKey(displayUnit)) ? unitKey(displayUnit) : "mph";
-  const convert = (value) => convertDistance(value, src, target, WIND_TO_MPH);
-  const speed = convert(firstNumber(data.wind_speed, data.wind));
-
-  const gust = convert(firstNumber(data.wind_gust_speed, data.wind_gust));
+  const gustUnit=data.wind_gust_speed_unit||src;
+  const speed=windValue(firstNumber(data.wind_speed,data.wind),src,target);
+  const gust=windValue(firstNumber(data.wind_gust_speed,data.wind_gust),gustUnit,target);
   const limit = convertDistance(5, "mph", target, WIND_TO_MPH);
   const dir = compass(data.wind_bearing) || compass(data.wind_direction);
   const label = { kph: "km/h", "mi/h": "mph", kt: "kn", kts: "kn", knots: "kn" };
+  if((speed!==null&&isBft(src))||(gust!==null&&isBft(gustUnit))){
+    const unit=u=>isBft(u)?"Bft":label[target]||target;
+    if(speed!==null&&gust!==null&&unit(src)===unit(gustUnit))return (dir?dir+" ":"")+speed+"G"+gust+" Bft";
+    return [dir,speed!==null?Math.round(speed)+" "+unit(src):"",gust!==null?"G"+Math.round(gust)+" "+unit(gustUnit):""].filter(Boolean).join(" ");
+  }
   if (speed === null) return gust === null ? dir :
     `${dir ? dir + " " : ""}G${Math.round(gust)} ${label[target] || target}`;
   const showGust = gust !== null && gust - speed + 1e-8 >= limit;
   if (Math.round(speed) === 0 && !showGust) return "Calm";
   return `${dir ? dir + " " : ""}${Math.round(speed)}${showGust ? "G" + Math.round(gust) : ""} ${label[target] || target}`;
 }
+
+// One scene per condition. Palette and movement vary independently.
+const dimensionalIcon=(()=>{
+const PI=Math.PI,TAU=2*PI;
+const fullPhase=(t,m=1,p=0)=>(t*m/6+p)%1;
+
+const num=n=>Math.round(n*100)/100;
+const move=(x,y)=>'translate('+num(x)+' '+num(y)+')';
+const spin=(a,x=0,y=0)=>'rotate('+num(a)+' '+x+' '+y+')';
+const zoom=z=>'scale('+num(z)+')';
+const star='M0 -9Q1 -1 6 0Q1 1 0 9Q-1 1 -6 0Q-1 -1 0 -9Z';
+let uid=0;
+function rich(kind,clock=0,level=2,tone="original",size=27,trim=false,high=false){
+ const adapt=tone!=="original", onLight=tone==="ink", middle=tone==="blue";
+ const goldTrim=adapt&&trim&&!onLight, mono=adapt&&high;
+ const ink=mono?"#07101e":"#214d78",ice=mono?"#ffffff":"#ddf7ff",warm=mono?"#24140a":"#984300";
+ const edge=onLight?ink:goldTrim?"#ffda52":mono?"#ffffff":null;
+ const cold=onLight?ink:goldTrim?"#ffdd62":middle||mono?"#ffffff":"#ddf7ff";
+ const width=Math.min(7,Math.max(3.4,142/size))*(mono?1.2:1);
+ const sunInk=onLight?warm:middle||mono?"#fff6c9":"#ffcb34";
+ const gentle=level===1;
+ const still=level===0?1.28:clock;
+ const phase=(t,m=1,p=0)=>fullPhase(t,gentle?Math.max(1,Math.round(m*.36)):m,p);
+ const wave=(t,m=1,p=0)=>Math.sin(TAU*phase(t,m,p));
+ const sway=gentle?.34:1;
+ const key='ic'+(++uid)+'_',defs=[],bindings=[];
+ const url=id=>'url(#'+key+id+')';
+ const stops=a=>a.map(([p,c,o=1])=>`<stop offset="${p}%" stop-color="${c}" stop-opacity="${o}"/>`).join('');
+ const grad=(id,a,attr='x1="0" y1="0" x2="0.2" y2="1"')=>{defs.push(`<linearGradient id="${key+id}" ${attr}>${stops(a)}</linearGradient>`);return url(id)};
+ const radial=(id,a,cx=.35,cy=.2,r=.8)=>{defs.push(`<radialGradient id="${key+id}" cx="${cx}" cy="${cy}" r="${r}">${stops(a)}</radialGradient>`);return url(id)};
+ const path=(d,c,more="")=>`<path d="${d}" fill="${c}" ${more}/>`;
+ const line=(d,c,w,more="")=>path(d,'none',`stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${more}`);
+ const dot=(x,y,r,c,attr='')=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" ${attr}/>`;
+ const group=(str,tr,opacity=1)=>`<g transform="${tr}" opacity="${opacity}">${str}</g>`;
+ const anim=(str,fn)=>{
+  const i=bindings.push(fn)-1,[tr,o=1,attrs={}]=fn(still);
+  const ext=Object.entries(attrs).map(([k,v])=>k+'="'+v+'"').join(" ");
+  return `<g ${ext} data-p="${i}" transform="${tr}" opacity="${o}">${str}</g>`;
+ };
+ const each=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join("");
+ const halo=(name,c,o)=>radial(name,[[0,c,o],[44,c,o*.62],[100,c,0]],.5,.5,.5);
+ const gold=grad("gold",[[0,"#fffeb2"],[42,"#ffdc30"],[100,"#ff9307"]]);
+ const light=halo('glow','#ffd659',.8),mist=halo('mist','#a6d8ff',.5);
+ const stellar=(x,y,z,p=0)=>anim(path(star,onLight?ink:'#ffed9c')+dot(0,0,3.1,onLight?ink:'white'),t=>[move(x,y)+zoom(z*(.82+.28*wave(t,2,p))),.74+.26*wave(t,2,p)]);
+ function sun(x,y,z){
+  const core=radial("core",[[0,'#fffeca'],[23,'#fff481'],[58,'#ffd130'],[82,'#ffac08'],[98,'#ff8400'],[100,'#ffcc18']],.35,.28,.78);
+  const rays=each(12,i=>group(line('M0 -40L0 -'+(i%2?48:53),sunInk,adapt?7:5.6)+line('M-1 -41L-1 -'+(i%2?48:52),onLight?'#cd6400':'#fff390',2.2),spin(i*30)));
+  const crown=each(12,i=>group(path('M-4 -29L0 -49L4 -29Z','#ffc52a'),spin(i*30+15),.4));
+  return group(anim(dot(0,0,67,light),t=>[zoom(1+.07*wave(t,2)),.89+.11*wave(t,2)])+
+    anim(crown,t=>[spin(gentle?-5*wave(t):-t*10)])+anim(rays,t=>[spin(gentle?7*sway*wave(t):t*10)])+
+    dot(0,0,33,core,onLight?'stroke="'+warm+'" stroke-width="'+width+'"':'stroke="#ffda55" stroke-width="1.8"')+
+    line('M-27 -7Q-20 -28 2 -28','#ffffce',3,'opacity=".7"')+
+    anim(dot(-14,-15,13,halo('spec','#ffffff',.85)),t=>[move(3*sway*wave(t),-2*sway*wave(t)),.8+.2*wave(t,2)]),move(x,y)+zoom(z));
+ }
+ function moon(){
+  const m=radial("moon",[[0,'#fffde2'],[57,'#fff5c9'],[83,'#b6daf8'],[100,'#799ad3']],.23,.4,.78);
+  const body=path('M57 21C21 30 12 75 40 98C67 120 107 104 111 68C78 83 43 55 57 21Z',m,edge?'stroke="'+edge+'" stroke-width="'+width+'"':'stroke="#f6fbff" stroke-width="1.7"')+
+    line('M49 27C33 34 24 53 28 69','#fffef8',3)+
+    dot(41,58,6,'#b0bbee','opacity=".33"')+dot(51,74,3,'#a1b3da','opacity=".42"')+dot(66,89,7,'#b2bee4','opacity=".36"')+dot(63,78,2,'#9eb4dd','opacity=".48"');
+  const tail=grad('tail',[[0,'#b3dbff',0],[100,'#fff']], 'x1="1" y1="0" x2="0" y2="1"');
+  return dot(62,65,63,mist)+anim(body,t=>[spin(3*sway*wave(t),64,64)+move(0,2*sway*wave(t))])+stellar(85,32,1.45)+stellar(104,48,.75,.38)+stellar(67,12,.52,.6)+stellar(19,88,.48,.16)+
+   anim(line("M24 -14L0 0",tail,1.6)+dot(0,0,1.5,"white"),t=>{let a=phase(t,1,.31);return [move(105-105*a,7+58*a),!gentle&&a<.4?Math.sin(a*PI/.4):0]});
+ }
+ const storm=kind.startsWith("lightning");
+ const shade=storm?['#f1efff','#c9d5fe','#919ccf','#515b94']:['#fff','#f5fcff','#c8e0fa','#779ac7'];
+ if(onLight){shade[1]='#e8f3ff';shade[2]='#9ac0e5';shade[3]='#5176a4'}
+ const cloudBase=grad('base',[[0,shade[0]],[45,shade[1]],[80,shade[2]],[100,shade[3]]]);
+ const puff=radial('puff',[[0,shade[0]],[35,shade[1],.86],[75,shade[2],.16],[94,shade[2],0]],.36,.32,.72);
+ const underside=radial('under',[[0,'#334f92',.58],[100,'#396bb3',0]],.5,.5,.50);
+ const rim=grad('rim',[[0,'#fff',.97],[70,'#e0fbff',.4],[100,'#bddbff',0]]);
+ const bodyPath="M31 73C5 73 4 39 27 36C31 24 40 22 48 24C61 3 96 11 97 38C122 35 125 72 101 73Z";
+ const cloudArt=`<ellipse cx="65" cy="74" rx="54" ry="9" fill="${underside}"/>`+path(bodyPath,cloudBase,'stroke="'+rim+'" stroke-width="1.9"')+
+ dot(70,40,26,puff)+dot(41,40,15,puff)+dot(31,54,18,puff)+dot(100,56,16,puff)+
+ path("M21 64C25 53 41 48 52 55C64 34 91 41 94 59C102 53 111 58 113 64C102 75 34 75 21 64Z",puff)+
+ line('M50 24Q61 9 79 16M15 49Q18 40 29 39','#fff',2.4,'opacity=".78"')+
+ (edge?line(bodyPath,edge,goldTrim?3.6:width):"");
+ const vapor=(x,y,z,p=0,a=3)=>anim(cloudArt,t=>[move(x+a*sway*wave(t,1,p),y+1.7*sway*wave(t,2,p+.1))+zoom(z)]);
+ function clouds(){
+  const rear=group(cloudArt,'translate(14 -3) scale(.86)',.65);
+  return anim(rear,t=>[move(-9*sway*wave(t),3*sway*wave(t,1,.37))])+vapor(1,20,1,.03,6);
+ }
+ function rain(n,wick=false){
+  const drops=onLight?grad('drop',[[0,ink,.6],[41,ink],[100,'#003661']]):middle||mono||goldTrim?cold:grad('drop',[[0,'#53caff',.23],[64,'#40c6ff'],[98,'#cdffff']]);
+  return each(n,i=>{
+   const x=wick?(i%2?89:36)+((i%3)-1)*9:[27,70,49,93,36,80,58,103,45,89,65,99,60,75,31][i];
+   const bold=(i%3)>0;
+   const streak=adapt?line("M1 -14L0 0",drops,Math.max(5,width)):(path("M2 -17Q-5 -1 -1 1Q3 3 2 -17Z",drops)+dot(.2,-1,1.6,'#b5f9ff'));
+   return anim(streak,t=>{
+    const a=phase(t, (kind==='pouring'?11:7)+i%4,(i*.382+.07)%1);
+    return [move(x-13*a,64+a*48)+spin(10)+zoom(bold?1.17:.85),num(Math.min(1,a*6,(1-a)*6)*(bold||adapt?1:.7))];
+   });
+  })
+ }
+ function snow(n,mix=false){
+  const flake=each(6,i=>group(line('M0 0V-8M-3 -6L0 -3.4L3 -6',adapt?cold:'#e3faff',adapt?3.6:1.9),spin(i*60)));
+  return each(n,i=>anim(i%2?dot(0,0,adapt?3.3:2.4,adapt?cold:'#c9faff'):flake,t=>{
+    const a=phase(t,2+i%2,.15+i*.39),x=(mix?68:27)+(i*31%(mix?34:72));
+    return [move(x+5*sway*wave(t,i%2+1,i*.21),65+48*a)+spin((gentle?30:120)*a)+zoom(i===2?1.07:.84),num(Math.min(1,6*a,(1-a)*6))];
+  }));
+ }
+ function hail(){
+  return each(7,i=>anim(dot(0,0,i%2?3.4:4.6,adapt?cold:cloudBase,adapt?'stroke="'+cold+'" stroke-width="1.4"':''),t=>{
+   let a=phase(t,4+i%3,i*.385);
+   return [move(30+i*11-9*a,a<.66?65+40*((a/.66)**2):105-9*Math.sin((a-.66)*PI/.34)),Math.min(1,7*a,(1-a)*6)];
+  }));
+ }
+ function lightning(){
+  const charge=t=>gentle?.27*(1+wave(t,1,-.14)):Math.pow(Math.max(0,wave(t,2,-.16)),8);
+  const flash=anim(dot(64,72,42,light),t=>['',.11+.88*charge(t)]);
+  const bolt="M61 53L44 85H61L52 114L86 75H68L81 53Z";
+  return flash+path(bolt,gold,onLight?'stroke="'+warm+'" stroke-width="'+width+'" stroke-linejoin="round"':'stroke="#ffdc46" stroke-width="2" stroke-linejoin="round"')+anim(path(bolt,'#fff9cf'),t=>['',.09+.91*charge(t)])+
+   anim(line("M62 56L49 82H65L58 101","#fffdec",2.4),t=>['',.5+.48*charge(t)]);
+ }
+ function winds(){
+  const air=onLight||goldTrim||mono?cold:grad('air',[[0,'#c9f6ff',.06],[44,'#b0f2ff'],[100,'#feffff']],'x1="0" y1="0" x2="1" y2="0"');
+  const streams=['M10 45H75C99 45 94 17 80 20Q69 21 70 31','M5 64H100C123 64 120 38 106 40Q99 41 99 48','M15 82H75C97 82 92 111 78 108Q68 106 69 97'];
+  return streams.map((d,i)=>anim(line(d,air,adapt?Math.max(width,6.5):5),t=>[move(4*sway*wave(t,2,i*.3),1.7*sway*wave(t,3,i*.14))])+anim(line(d,onLight?'#478bbf':'white',2.8,'stroke-dasharray="19 170"'),t=>['',1,{'stroke-dashoffset':-189*phase(t,3+i,i*.2)}])).join('')+
+   each(3,i=>anim(path("M-10 0 Q-3 -10 10 0 Q0 11 -10 0",gold)+line("M-9 0H6","#e39929",1),t=>{
+    const a=phase(t,2+i%2,i*.358);
+    return [move(7+111*a,29+i*31+9*sway*wave(t,3,i*.44))+spin((gentle?90:360)*a-30)+zoom(.78+i*.09),Math.min(1,a*6,(1-a)*6)];
+   }));
+ }
+ function alertWeather(){
+  const signal=grad('signal',[[0,'#fffab2'],[26,'#ffe35b'],[61,'#ffbf14'],[91,'#ff8914'],[100,'#ed5d0c']]);
+  const outline="M56 24Q64 10 72 24L115 99Q122 111 108 111H20Q6 111 13 99Z";
+  const symbols=path(outline,signal,onLight?'stroke="'+warm+'" stroke-width="'+(width+1)+'"':'stroke="#ffca38" stroke-width="2.8"')+
+   line("M18 100L59 28Q64 19 69 28L100 82","#fff9ad",2.7,'opacity=".9"')+
+   line("M22 106H106","#ffec86",2.3,'opacity=".66"')+
+   path("M56 50Q56 43 64 43Q72 43 72 50L69 77Q68 81 64 81Q60 81 59 77Z","#162342")+
+   dot(64,93,7,"#162342");
+  const around=z=>move(64,71)+zoom(z)+move(-64,-71);
+  const pulse=t=>(1+wave(t,2,-.17))*.5;
+  const aura=anim(dot(64,68,65,halo('amber','#ffa026',.72)),t=>[around(.9+.15*pulse(t)),.45+.55*pulse(t)]);
+  const ripple=each(2,i=>anim(line(outline,'#ffc44b',3.2),t=>{
+    const a=phase(t,2,i*.5);
+    return [around(.94+(gentle?.18:.29)*a),gentle?.36*(1-a):.9*(1-a)];
+  }));
+  const ray=each(3,i=>line("M0 -57L0 -65","#ffcf49",3.6,'transform="rotate('+(-49+i*17)+')"'));
+  const sparks=anim(group(ray+group(ray,"scale(-1 1)"),move(64,74)),t=>[around(.9+.1*pulse(t)),(gentle?.32:.86)*pulse(t)]);
+  const zip=anim(line(outline,"#ffffdf",3.1,'stroke-dasharray="36 274"'),t=>['',gentle?.42:.95,{'stroke-dashoffset':-310*phase(t,3)}]);
+  return aura+ripple+sparks+anim(symbols,t=>[around(1+(gentle?.014:.047)*wave(t,2,-.42))])+zip;
+ }
+ function missing(disconnected){
+  const edge=onLight?disconnected?'#172845':'#103e70':grad('edge',[[0,"#ffffff"],[42,disconnected?"#ebf1f7":"#bdefff"],[100,disconnected?"#acc1d7":"#59bdff"]]);
+  const face=radial("face",[[0,disconnected?"#879bb4":"#328ad1"],[68,disconnected?"#415573":"#154783"],[100,disconnected?"#1e3051":"#071f46"]],.32,.18,.89);
+  const outline=dot(64,64,46,"none",'stroke="'+edge+'" stroke-width="7" '+(disconnected?'stroke-dasharray="24.13 12" stroke-linecap="round"':''));
+  const glint=line("M30 45Q42 24 68 26","white",2.5,'opacity=".52"');
+  const sweep=anim(group(line("M64 18Q82 18 93 28","#ffffff",4.3),''),t=>[spin(360*phase(t,2),64,64),disconnected?0:.76]);
+  const q=line("M48 51C48 29 83 29 81 52C80 65 63 62 63 76","#fff",10.5)+dot(63,92,5.8,'#fff');
+  return dot(64,64,63,mist)+dot(64,64,onLight&&disconnected?38:45,face)+glint+(disconnected?anim(outline,t=>[spin(45*phase(t,3),64,64)]):outline)+sweep+
+    anim(q,t=>[move(0,(gentle?.65:2.4)*wave(t,2))]);
+ }
+
+
+ let body;
+ switch(kind){
+  case 'sunny':body=sun(64,64,1);break;
+  case 'clear-night':body=moon();break;
+  case 'partlycloudy':body=sun(46,46,.75)+vapor(10,36,.97,0,6);break;
+  case 'cloudy':body=clouds();break;
+  case 'snowy':body=snow(8)+vapor(0,0,1);break;
+  case 'hail':body=hail()+vapor(0,0,1);break;
+  case 'snowy-rainy':body=rain(5,true)+snow(5,true)+vapor(0,0,1);break;
+  case 'rainy':case 'pouring':body=rain(kind==="rainy"?8:15)+vapor(0,0,1);break;
+  case 'lightning':case 'lightning-rainy':body=(kind==='lightning-rainy'?rain(8,true):'')+vapor(0,0,1)+lightning();break;
+  case 'fog':body=vapor(3,3,.96)+each(3,i=>anim(line('M'+(19+i%2*9)+' '+(80+12*i)+'h82',cold,adapt?7:6),t=>[move(7*sway*wave(t,1+i%2,i*.35),0),.8+.2*wave(t,2,i*.35)]));break;
+  case 'windy':body=winds();break;
+  case 'windy-variant':body=vapor(12,-4,.83)+group(winds(),'translate(19 34) scale(.72)');break;
+  case 'exceptional':body=alertWeather();break;
+  case 'unknown':body=missing(false);break;
+  case 'unavailable':body=missing(true);break;
+  default:throw new Error('Unmapped condition '+kind);
+ 
+ }
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" aria-hidden="true" class="rich"><defs>${defs.join('')}</defs>${body}</svg>`;
+ return {svg,bindings};
+}
+
+
+
+  return rich;
+})();
+
+function skyState(value) {
+  const key=String(value??"").trim().toLowerCase();
+  return hasOwn(ICONS,key)||key==="exceptional"||key==="unavailable"?key:"unknown";
+}
+function skyFields(fields,config,value){
+  const condition=fields.has("condition")?weatherLabel(value):"";
+  if(!fields.has("icon")||!value)return {condition,icon:""};
+  const key=skyState(value);
+  if(config.icon_style==="dimensional")return {condition,icon:"svg",sky:key};
+  return {condition,icon:skyIcon(value)};
+}
+
+function surfaceTone(rgb){
+  const light=luminance(rgb);
+  return light>.267?"ink":light>.069?"blue":"night";
+}
+function iconTone(config,current,backdrop){
+  if(config.icon_contrast==="light")return "ink";
+  if(config.icon_contrast==="dark")return "night";
+  if(config.follow_theme || preset(config)==="clear")return surfaceTone(backdrop);
+  const opts=styleOptions(config);
+  const colors=palette(opts,current?"now":"forecast").stops;
+  const stops=colors.map(c=>blend(backdrop,c,opts.background_opacity/100));
+  return surfaceTone(stops.sort((a,b)=>luminance(b)-luminance(a))[0]);
+}
+// Read actual theme colors when available. Gradient and photo backgrounds may need a manual override.
+function backdropFor(card,config){
+  const base=card._hass?.themes?.darkMode?[25,28,32]:[255,255,255];
+  if(typeof getComputedStyle!=="function")return base;
+  function pixel(css){
+    if(!css?.startsWith("rgb"))return null;
+    const parts=css.match(/[\d.]+/g)?.map(Number);
+    return parts?.length>=3?parts:null;
+  }
+  let background=base;
+  for(let n=card;n;n=n.parentElement||n.getRootNode?.()?.host){
+    const c=pixel(getComputedStyle(n).backgroundColor);
+    if(c&&(c[3]??1)>.95){background=c.slice(0,3);break}
+  }
+  const clear=preset(config)==="clear";
+  if(config.follow_theme&&!clear){
+    const wx=card._rows.querySelector(".wx");
+    const c=wx&&pixel(getComputedStyle(wx,"::before").backgroundColor);
+    if(c)return blend(background,c.slice(0,3),c[3]??1);
+  }
+  return background;
+}
+function motionLevel(config,reduced){
+  return reduced||config.icon_motion==="static"?0:config.icon_motion==="dynamic"?2:1;
+}
+
+// One clock per card, stopped when detached, hidden, offscreen or motion is disabled.
+class SkyAnimator {
+  constructor(card){
+    this.card=card;
+    this.parts=[];
+    this.frame=0;
+    this.tick=this.tick.bind(this);
+    this.changed=()=>card._queueRender();
+    this.visible=true;
+  }
+  connect(){
+    this.motion=globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
+    this.motion?.addEventListener?.("change",this.changed);
+    this.visible=true;
+    if(globalThis.IntersectionObserver){
+      this.viewport=new IntersectionObserver(([entry])=>{
+        this.visible=entry.isIntersecting;
+        this.schedule();
+      });
+      this.viewport.observe(this.card);
+    }
+    if(globalThis.MutationObserver){
+      this.theme=new MutationObserver(this.changed);
+      for(let node=this.card;node;node=node.parentElement||node.getRootNode?.()?.host)
+        this.theme.observe(node,{attributes:true,attributeFilter:["class","style","theme","dark"]});
+    }
+    this.schedule();
+  }
+  disconnect(){
+    this.viewport?.disconnect();
+    this.theme?.disconnect();
+    this.motion?.removeEventListener?.("change",this.changed);
+    this.clear();
+  }
+  clear(){
+    this.parts=[];
+    this.schedule();
+  }
+  update(tiles,elements,config){
+    this.parts=[];
+    if(!tiles.some(t=>t.sky)){this.schedule();return}
+    const level=motionLevel(config,this.motion?.matches);
+    const size=styleOptions(config).icon_size;
+    const backdrop=backdropFor(this.card,config);
+    const tones=[false,true].map(now=>iconTone(config,now,backdrop));
+    const mode=config.follow_theme?"theme":preset(config);
+    const now=performance.now()/1000%6;
+    tiles.forEach((tile,i)=>{
+      if(!tile.sky)return;
+      const host=elements[i].querySelector?.(".wx-symbol");
+      if(!host)return;
+      const tone=tones[Number(!!tile.current)];
+      const signature=[tile.sky,tone,level,size,mode].join("/");
+      if(host._wxKey!==signature){
+        const {svg,bindings}=dimensionalIcon(tile.sky,now,level,tone,size,mode==="gold",mode==="contrast");
+        host.innerHTML=svg;
+        host._wxKey=signature;
+        host._wxParts=level?Array.from(host.querySelectorAll("[data-p]"),n=>[n,bindings[+n.dataset.p]]):[];
+      }
+      this.parts.push(...host._wxParts);
+    });
+    this.schedule();
+  }
+  schedule(){
+    const run=this.parts.length&&this.visible&&this.card.isConnected&&!this.card.ownerDocument.hidden&&!this.motion?.matches;
+    if(!run&&this.frame){cancelAnimationFrame(this.frame);this.frame=0}
+    if(run&&!this.frame&&globalThis.requestAnimationFrame)this.frame=requestAnimationFrame(this.tick);
+  }
+  tick(now){
+    this.frame=0;
+    this.schedule();
+    if(!this.frame||now-this.last<(this.card._config.icon_motion==="dynamic"?33:60))return;
+    this.last=now;
+    const t=now/1000%6;
+    for(const [el,calc] of this.parts){
+      const [transform,opacity=1,attrs]=calc(t);
+      if(transform&&el.getAttribute("transform")!==transform)el.setAttribute("transform",transform);
+      const o=Math.round(opacity*100)/100;
+      if(+el.getAttribute("opacity")!==o)el.setAttribute("opacity",String(o));
+      if(attrs)for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(Math.round(v*100)/100));
+    }
+  }
+}
+
 
 function skyIcon(condition) {
   if (!condition || condition === "unknown" || condition === "unavailable") return "";
@@ -665,7 +1026,7 @@ export function balancedRows(count, width, minimum = 84, gap = GAP) {
   return Array.from({ length: rows }, (_, i) => base + (i >= rows - extra ? 1 : 0));
 }
 
-const CURRENT_KEYS = ["entity", "temperature_entity", "condition_entity", "wind_speed_entity",
+const CURRENT_KEYS = [...overrideKeys, "entity", "temperature_entity", "condition_entity", "wind_speed_entity",
   "wind_gust_entity", "wind_bearing_entity", "observed_high_entity", "observed_low_entity", "rain_today_entity"];
 const forecastDays = config => setting(config.forecast_days, 7, config.show_current === false ? 1 : 0, 14);
 const FORECAST_KEYS = ["forecast_entity", "forecast_weather_entity", "entity"];
@@ -702,6 +1063,9 @@ function observations(state, config, units, today, calendar, now) {
       primary===null ? "invalid reading or unit" : "stale reading";
     sources[key]={value,source:value===null?"":useSensor?selected:config.entity,
       sensor:useSensor,reason:reason?selected+" · "+reason:"",time:useSensor?sensorTime:weatherTime};
+    if(key==="wind_speed"||key==="wind_gust"){
+      sources[key].unit=isBft(useSensor?attrs.unit_of_measurement||unit:unit)?"Bft":units.wind;
+    }
     if (value !== null && !daily) {
       const time = useSensor ? sensorTime : weatherTime;
       readings[key] = { source: useSensor ? config[key + "_entity"] : config.entity, time, expires: deadline(time) };
@@ -709,7 +1073,7 @@ function observations(state, config, units, today, calendar, now) {
     return value;
   }
   const temp = (v, u) => convertTemperature(numeric(v), u, units.temperature);
-  const speed = (v, u) => convertDistance(numeric(v), u, units.wind, WIND_TO_MPH);
+  const speed = (v, u) => windValue(numeric(v),u,units.wind);
   const tempUnit = a.temperature_unit || units.temperature;
   const windUnit = a.wind_speed_unit || units.wind;
   const high = choose("temperature", a.temperature, tempUnit, temp);
@@ -728,23 +1092,48 @@ function observations(state, config, units, today, calendar, now) {
       (v, u) => ["°", "deg", "degrees", "degree", "°true"].includes(unitKey(u)) ? compass(v) || null : null),
   };
   const shown=fieldsFor(config,"now");
+  windValues.wind_speed_unit=sources.wind_speed.unit;
+  windValues.wind_gust_speed_unit=sources.wind_gust.unit;
   const wind=visibleWind(windValues,shown,units.wind,units.wind);
-  const details=detailsFor(config,"now",a,units,tempUnit);
-  if(details.length) readings.details={source:config.entity,time:weatherTime,expires:deadline(weatherTime)};
+  // Merge each detail independently. Never convert a sensor in the provider's
+  // unit after it has already been converted to the dashboard unit.
+  const merged={...a};
+  for(const id of NOW_DETAILS){
+    const sensor=state[config[id+"_entity"]];
+    const degreesField=id==="apparent_temperature"||id==="dew_point";
+    const amount=id==="precipitation";
+    const unit=a[id+"_unit"]||(degreesField?tempUnit:amount?units.rain:"");
+    const convert=degreesField?temp:amount?
+      (v,u)=>convertDistance(numeric(v),u,units.rain,RAIN_TO_IN):(v,u)=>asDetail(id,v,u);
+    const value=choose(id,a[id],unit,convert);
+    merged[id]=value;
+    merged[id+"_unit"]=degreesField?units.temperature:amount?units.rain:
+      sources[id].sensor?sensor.attributes?.unit_of_measurement||unit:unit;
+    if(value!==null){
+      const single=detailsFor({now_elements:[id]},"now",merged,units,units.temperature)[0];
+      sources[id].display=single?.[1];
+    }
+  }
+  const details=detailsFor(config,"now",merged,units,tempUnit);
+  const extras=detailsFor({now_elements:[...shown].filter(k=>k.startsWith("attr:"))},"now",a,units,tempUnit);
+  if(extras.length)readings.details={source:config.entity,time:weatherTime,expires:deadline(weatherTime)};
   const values = Object.entries(readings).filter(([k])=>k==="details"||k==="condition"&&shown.has("icon")||
     shown.has(k)&&(!WINDS.includes(k)||shown.has("wind"))).map(([,r])=>r);
-  const time = explicit ?? readings.temperature?.time ?? Math.max(0, ...values.map((r) => r.time || 0));
+  const time = explicit ?? (shown.has("temperature")?readings.temperature?.time:null) ??
+    (Math.max(0, ...values.map((r) => r.time || 0)) || readings.temperature?.time || null);
   const deadlines = [deadline(explicit), ...values.map((r) => r.expires)];
   sources.observation_time={value:time||null,source:explicit!==null?config.observation_time_entity:
-      readings.temperature?.source||values.find(r=>r.time===time)?.source||"",sensor:explicit!==null,
+      (readings.temperature?.time===time?readings.temperature.source:values.find(r=>r.time===time)?.source)||"",sensor:explicit!==null,
       reason:config.observation_time_entity&&explicit===null?"Invalid observation time. Using reading time.":""};
-  return { high, observedHigh, observedLow, rain, condition, wind, readings, sources, details, time: time || null,
+  return { high, observedHigh, observedLow, rain, condition, wind, readings, sources, details, extras, time: time || null,
     stale: deadlines.some((d) => d <= now), expires: Math.min(Infinity, ...deadlines.filter((d) => d > now)) };
 }
 
 function usableRow(row,config={}) {
   return row && ([...fieldsFor(config,"forecast")].some(k=>
-    (WEATHER_KEYS.includes(k)||k==="precipitation")&&numeric(row[k])!==null ||
+    FUTURE_DETAILS.includes(k)&&numeric(row[k])!==null ||
+    k==="is_daytime"&&typeof row.is_daytime==="boolean" ||
+    k==="forecast_time"&&instant(row.datetime)!==null ||
     k.startsWith("attr:")&&extraKey(k.slice(5))&&textValue(row[k.slice(5)])) || hasOwn(ICONS, row.condition) || row.condition === "exceptional" ||
     firstNumber(row.temperature, row.high, row.temperature_high, row.templow, row.low, row.temperature_low,
       row.wind_speed, row.wind, row.wind_gust_speed, row.wind_gust) !== null ||
@@ -790,8 +1179,9 @@ export function weatherTiles(hass, config, forecast, now = Date.now()) {
     if (rain !== null && units.rain === "in" && rain >= 0.01) precip = rain.toFixed(2) + "″";
     if (rain !== null && units.rain === "mm" && rain >= 0.254) precip = rain.toFixed(1) + " mm";
     tiles.push({
-      key: "now", label: "NOW", stamp: clock, icon: todayFields.has("icon")?skyIcon(condition):"",
-      condition: todayFields.has("condition")?weatherLabel(condition):"",details:current.details,
+      key: "now", label: "NOW", stamp: clock, ...skyFields(todayFields,config,condition || (config.condition_entity||config.entity ?
+        (weather?.state==="unavailable"||state[config.condition_entity]?.state==="unavailable"||
+          !weather&&!state[config.condition_entity]?"unavailable":"unknown"):null)),details:current.details,
       high:todayFields.has("temperature")?high:null,low:todayFields.has("observed_low")?observedLow:null,
       observedHigh:todayFields.has("observed_high")?observedHigh:null,
       precip:todayFields.has("rain_today")?precip:"",wind,readings,current:true,
@@ -810,7 +1200,7 @@ export function weatherTiles(hass, config, forecast, now = Date.now()) {
     const row = map.get(key);
     if (!row && (i > 0 || !FORECAST_KEYS.some((k) => config[k]) || (!useHigh && !useLow))) continue;
     const data = row || {};
-    const source = data.temperature_unit || forecast?.temperatureUnit || attrs.temperature_unit;
+    const source = data.temperature_unit || forecast?.temperatureUnit || forecast?.meta?.temperature_unit || attrs.temperature_unit;
     let high = temperature(firstNumber(data.temperature, data.high, data.temperature_high), source);
     if (i === 0 && useHigh && (high === null || observedHigh > high)) high = observedHigh;
     let low = temperature(firstNumber(data.templow, data.low, data.temperature_low), source);
@@ -818,9 +1208,8 @@ export function weatherTiles(hass, config, forecast, now = Date.now()) {
     const pop = firstNumber(data.precipitation_probability, data.precip_probability, data.pop);
     tiles.push({
       key, label: i === 0 ? "TODAY" : format.weekday(date),
-      stamp: config.show_dates === false ? "" : format.date(date), icon: futureFields.has("icon")?skyIcon(data.condition):"",
-      condition:futureFields.has("condition")?weatherLabel(data.condition):"",
-      details:detailsFor(config,"forecast",data,units,source||units.temperature,forecast?.meta||attrs),
+      stamp: config.show_dates === false ? "" : format.date(date), ...skyFields(futureFields,config,data.condition),
+      details:detailsFor(config,"forecast",data,units,source||units.temperature,forecast?.meta||attrs,format),
       high:futureFields.has("high")?high:null, low:futureFields.has("low")?low:null,
       precip: futureFields.has("precipitation_probability") && pop !== null && pop >= 0 && pop <= 100 ? Math.round(pop) + "%" : "",
       wind: visibleWind(data, futureFields, forecast?.windUnit || attrs.wind_speed_unit || units.wind, units.wind),
@@ -871,7 +1260,7 @@ function tileElement(doc, tile, unit, existing) {
     tile.high === null ? "" : `${tile.current ? "Temperature" : "High"} ${Math.round(tile.high)} ${unit}`,
     tile.low === null ? "" : `Low ${Math.round(tile.low)} ${unit}`,
     tile.precip ? (tile.current ? "Rain " : "Precipitation chance ") + tile.precip : "",
-    obs ? "Observed high " + obs : "", tile.condition, ...tile.details.map(d=>d.join(" ")), tile.wind ? "Wind " + tile.wind : "",
+    obs ? "Observed high " + obs : "", tile.condition || (tile.sky?weatherLabel(tile.sky)||tile.sky:""), ...tile.details.map(d=>d.join(" ")), tile.wind ? "Wind " + tile.wind : "",
   ].filter(Boolean).join(", "));
   const tracks=["minmax(0,24fr)"];
   const parts=[];
@@ -880,7 +1269,7 @@ function tileElement(doc, tile, unit, existing) {
     tracks.push(size);
     parts.push(content);
   }
-  row(tile.icon||tile.precip,"minmax(0,26fr)",`<div class="wx-sky"><span class="wx-pair">${tile.icon ? `<span class="wx-symbol"><ha-icon icon="${tile.icon}"></ha-icon></span>` : ""}${tile.precip ? '<span class="wx-pop">' + tile.precip + '</span>' : ''}</span></div>`);
+  row(tile.icon||tile.precip,"minmax(0,26fr)",`<div class="wx-sky"><span class="wx-pair">${tile.icon ? `<span class="wx-symbol">${tile.sky?"":`<ha-icon icon="${tile.icon}"></ha-icon>`}</span>` : ""}${tile.precip ? '<span class="wx-pop">' + tile.precip + '</span>' : ''}</span></div>`);
   row(tile.condition,"17px",`<div class="wx-desc">${html(tile.condition)}</div>`);
   row(high,"minmax(0,32fr)",`<div class="wx-main">${high}</div>`);
   row(range,"minmax(0,17fr)",`<div class="wx-sub" style="--fit-sub:${Math.min(17,155/rangeLength)}cqw">${range}</div>`);
@@ -911,7 +1300,7 @@ function sensorForecast(sensor) {
 const ELEMENT = globalThis.HTMLElement ?? class {};
 
 export class WeatherTilesCard extends ELEMENT {
-  static get version() { return "0.3.2"; }
+  static get version() { return "0.3.3"; }
   static getConfigElement() {
     return document.createElement(CARD_TYPE + "-editor");
   }
@@ -923,11 +1312,12 @@ export class WeatherTilesCard extends ELEMENT {
   static getStubConfig(hass) {
     const entities = Object.values(hass?.states || {}).filter((state) => state.entity_id?.startsWith("weather."));
     const entity = entities.find((state) => state.attributes?.supported_features & FORECAST_DAILY) ?? entities[0];
-    return { entity: entity?.entity_id || "", forecast_days: 7, minimum_card_width: 84 };
+    return { entity: entity?.entity_id || "", forecast_days: 7, minimum_card_width: 84, icon_style:"dimensional" };
   }
 
   constructor() {
     super();
+    this._sky = new SkyAnimator(this);
     this._feeds = new Map();
     this._tileCache = new Map();
     this._forecastStatus = "";
@@ -967,13 +1357,14 @@ export class WeatherTilesCard extends ELEMENT {
     const previous = this._hass;
     this._hass = hass;
     if (!previous || previous.config !== hass.config || previous.connection !== hass.connection ||
-        previous.locale !== hass.locale || previous.language !== hass.language || WATCHED.some((key) => {
+        previous.themes !== hass.themes || previous.locale !== hass.locale || previous.language !== hass.language || WATCHED.some((key) => {
       const id = this._config?.[key];
       return id && previous.states[id] !== hass.states[id];
     })) this._queueRender();
   }
 
   connectedCallback() {
+    this._sky.connect();
     this._width = this.getBoundingClientRect().width;
     this._resize = new ResizeObserver(([entry]) => {
       const width = entry.contentRect.width;
@@ -984,6 +1375,7 @@ export class WeatherTilesCard extends ELEMENT {
     });
     this._resize.observe(this);
     this._onVisible = () => {
+      this._sky.schedule();
       if (!this.ownerDocument.hidden) {
         this._midnight = undefined;
         this._queueRender();
@@ -994,6 +1386,7 @@ export class WeatherTilesCard extends ELEMENT {
   }
 
   disconnectedCallback() {
+    this._sky.disconnect();
     this._resize?.disconnect();
     this.ownerDocument.removeEventListener?.("visibilitychange", this._onVisible);
     clearTimeout(this._clockTimer);
@@ -1134,6 +1527,7 @@ export class WeatherTilesCard extends ELEMENT {
     const hass = this._hass;
     if (!hass || !configured(config)) {
       this._disconnectForecast();
+      this._sky.clear();
       this._rows.replaceChildren();
       this._status.hidden = this._note.hidden = true;
       this._status.textContent = "";
@@ -1197,6 +1591,7 @@ export class WeatherTilesCard extends ELEMENT {
       }));
       if (focused && elements.includes(focused)) focused.focus({ preventScroll: true });
     }
+    this._sky.update(tiles,elements,config);
     let status = "";
     if (forecastDays(config) && FORECAST_KEYS.some((key) => config[key]) && !hasForecast) {
       status = this._forecastStatus || "No dated forecast is available.";
@@ -1238,6 +1633,7 @@ function configForm() {
     group("current_conditions", "Current conditions", [
       entity("temperature_entity", "Temperature", readings, "Optional sensors take priority. Missing readings fall back to the weather provider."),
       entity("condition_entity", "Sky condition override", ["sensor","input_select","input_text"], "Use a Home Assistant condition such as sunny or partlycloudy."),
+      ...NOW_DETAILS.map(k=>entity(k+"_entity",FIELD_NAMES[k],readings)),
       entity("wind_speed_entity", "Wind speed", readings),
       entity("wind_gust_entity", "Wind gust", readings),
       entity("wind_bearing_entity", "Wind direction", [...readings,"input_select","input_text"], "Degrees or compass points such as WNW."),
@@ -1297,12 +1693,13 @@ const keys=n=>n.split(' '), colors=keys('primary secondary precip').flatMap(r=>[
 const groups=[
 ['Weather','general','General','☀','entity forecast_days show_current'],
 ['Weather','current','Current conditions','◉','temperature_entity condition_entity wind_speed_entity wind_gust_entity wind_bearing_entity observation_time_entity'],
+['Weather','more','More station readings','◈',overrideKeys.join(' ')],
 ['Weather','daily','Daily observations','↕','observed_high_entity observed_low_entity rain_today_entity adjust_high adjust_low'],
 ['Weather','forecast','Forecast','◷','forecast_weather_entity forecast_entity utc_midnight_is_date'],
 ['Appearance','layout','Layout and spacing','▦','height_mode tile_size tile_height minimum_card_width maximum_card_width column_gap row_gap show_time show_dates'],
 ['Appearance','bg','Backgrounds and gradients','◩','now_color forecast_color gradient_strength gradient_direction gradient_angle background_opacity'],
 ['Appearance','type','Text and typography','Aa','text_mode link_colors heading_size heading_weight temperature_size temperature_weight stamp_size secondary_size precip_size support_weight '+colors.join(' ')],
-['Appearance','icon','Weather icons','☁','icon_size icon_gap now_icon_color forecast_icon_color'],
+['Appearance','icon','Weather icons','☁','icon_style icon_motion icon_contrast icon_size icon_gap now_icon_color forecast_icon_color'],
 ['Appearance','edges','Borders and shadows','◯','corner_radius border_width border_color shadow_strength'],
 ['Appearance','footer','Wind footer','≋','wind_size footer_mode now_footer_color forecast_footer_color now_wind_color forecast_wind_color divider_width divider_opacity'],
 ['Behavior','paths','Navigation','↗','now_path today_path forecast_path'],
@@ -1324,11 +1721,12 @@ const names = {
 const hints = {
   general:"Choose a weather provider or use individual sensors below.",
   current:"Each sensor overrides one reading. Sky condition supplies the icon and condition text. Missing readings fall back to the provider.",
+  more:"Choose individual station sensors here. Under Elements → NOW, select which readings to show. Rain today is a separate daily total.",
   daily:"Use the warmer high or colder low for TODAY, even with NOW hidden.",
   forecast:"Daily sensor first, then the forecast provider, then the primary provider.",
   layout:"Manual height uses the dashboard Layout tab in Sections.",
   type:"Automatic colors adapt to each background. Custom unlocks individual color controls.",
-  icon:"For icon colors, select Custom in Text and typography.",
+  icon:"Dimensional icons use the tile background for contrast and respect reduced motion. Choose Classic to use custom icon colors.",
   footer:"Wind text follows the mode in Text and typography.",
   paths:"Use local paths such as /dashboard-home/weather.",
   age:"Turn off a limit to disable its STALE label. Forecasts need an issue time.",
@@ -1345,6 +1743,8 @@ function editorValues(config) {
 }
 
 function visibleField(key, v) {
+  if (key === "icon_motion"||key === "icon_contrast")return v.icon_style==="dimensional";
+  if (key.endsWith("_icon_color")&&v.icon_style==="dimensional")return false;
   if (key === "gradient_angle") return v.gradient_strength > 0 && v.gradient_direction === "custom";
   if (key === "gradient_direction") return v.gradient_strength > 0;
   if (key === "border_color") return v.border_width > 0;
@@ -1362,13 +1762,13 @@ function summary(g, v) {
   const count = g.list.filter(k => v[k]).length;
   return {
     general: (v.entity || "Individual sensors") + (v.forecast_days ? " · " + v.forecast_days + (v.forecast_days === 1 ? " day" : " days") : " · NOW only"),
-    current: count + " sensor overrides",
+    current: count + " sensor overrides", more: count + " sensor overrides",
     daily: [v.observed_high_entity && "High", v.observed_low_entity && "Low", v.rain_today_entity && "Rain"].filter(Boolean).join(" · ") || "No daily sensors",
     forecast: v.forecast_entity || v.forecast_weather_entity || v.entity || "No source",
     layout: (v.height_mode === "auto" ? "Automatic" : "Manual") + " · " + String(v.tile_size).replace("_"," ") + " · " + v.column_gap + " px gap",
     bg: v.gradient_strength + "% gradient · " + v.background_opacity + "% opacity",
     type: ({auto:"Automatic",contrast:"High contrast",custom:"Custom"})[v.text_mode] + " · " + v.temperature_size + " px temperature",
-    icon: v.icon_size + " px · " + v.icon_gap + " px gap",
+    icon: (v.icon_style==="dimensional"?"Dimensional · "+v.icon_motion:"Classic")+" · "+v.icon_size+" px",
     edges: v.corner_radius + " px corners · " + v.border_width + " px border",
     footer: (v.footer_mode === "auto" ? "Automatic" : "Custom") + " · " + v.wind_size + " px wind",
     paths: count + " destinations", age: duration(v.now_stale_minutes) + " · " + duration(v.forecast_stale_minutes),
@@ -1518,13 +1918,16 @@ class WeatherEditor extends ELEMENT {
   edit(key, value, continuous = false) {
     const patch = { [key]:value };
     const v = this.values;
+    if(value && overrideKeys.includes(key) && Array.isArray(this.config.now_elements)){
+      patch.now_elements=[...new Set([...this.config.now_elements,key.slice(0,-7)])];
+    }
     if (key === "forecast_days" && value === 0 && !v.show_current) {
       patch.show_current = true;
       this.$("row-show_current").querySelector("input").checked = true;
     }
     if (key === "show_current" && !value && !v.forecast_days) patch.forecast_days = defaults.forecast_days;
     const vars = appearance(this.config).vars;
-    const rgb = name => vars[name].match(/\d+/g).slice(0,3).map(Number);
+    const rgb = name => (vars[name].match(/\d+/g)||[]).slice(0,3).map(Number);
     if (key === "text_mode" && value === "custom" &&
         !styleKeys.some(k => /_(primary|secondary|wind|icon|precip)_color$/.test(k) && k in this.config)) {
       for (const kind of ["now","forecast"]) {
@@ -1724,26 +2127,45 @@ class WeatherEditor extends ELEMENT {
   // Only inspect provider-specific daily fields while the Forecasts panel is open.
   watchExtras(){
     const hass=this._hass, c=this.config;
-    const id=c.forecast_weather_entity||c.entity;
-    const rows=hass.states?.[c.forecast_entity]?.attributes?.daily;
-    if(this.tab!=="Elements"||this.kind!=="forecast"||!id||!hass.connection?.subscribeMessage||
-        (Array.isArray(rows)&&rows.length)){
+    const ids=[...new Set([c.forecast_weather_entity,c.entity].filter(Boolean))];
+    if(this.tab!=="Elements"||this.kind!=="forecast"||!ids.length||!hass.connection?.subscribeMessage){
       this.stopPreview();
       return;
     }
-    if(this.pendingPreview?.id===id&&this.pendingPreview.connection===hass.connection)return;
+    const sensor=hass.states?.[c.forecast_entity];
+    const rows=sensorForecast(sensor).rows;
+    const calendar=homeCalendar(hass.config?.time_zone||"UTC");
+    const today=calendar.keyFor(Date.now());
+    const end=Date.parse(today)+forecastDays(c)*DAY_MS;
+    if(rows.some(row=>{
+      const key=calendar.keyForValue(row?.datetime||row?.date,c.utc_midnight_is_date);
+      return key&&key>=today&&Date.parse(key)<end&&usableRow(row,c);
+    })){
+      this.stopPreview();
+      return;
+    }
+    const key=ids.join(",");
+    if(this.pendingPreview?.id===key&&this.pendingPreview.connection===hass.connection)return;
     this.stopPreview();
-    const sub=this.pendingPreview={id,connection:hass.connection,keys:[]};
-    Promise.resolve().then(()=>sub.closed?null:sub.connection.subscribeMessage(event=>{
-      if(sub.closed)return;
-      const keys=discover(Array.isArray(event?.forecast)?event.forecast:[]);
-      if(!equal(keys,sub.keys)){sub.keys=keys;this.render()}
-    },{type:"weather/subscribe_forecast",entity_id:id,forecast_type:"daily"}))
-      .then(fn=>{if(sub.closed)return fn?.();sub.release=fn}).catch(()=>{});
+    const sub=this.pendingPreview={id:key,connection:hass.connection,keys:[]};
+    const releases=[];
+    sub.release=()=>Promise.allSettled(releases.map(fn=>Promise.resolve().then(fn)));
+    const fields=new Map();
+    for(const id of ids){
+      const flags=hass.states?.[id]?.attributes?.supported_features;
+      if(typeof flags==="number"&&!(flags&FORECAST_DAILY))continue;
+      Promise.resolve().then(()=>sub.closed?null:sub.connection.subscribeMessage(event=>{
+        if(sub.closed)return;
+        fields.set(id,discover(Array.isArray(event?.forecast)?event.forecast:[]));
+        const next=[...new Set([...fields.values()].flat())].sort();
+        if(!equal(next,sub.keys)){sub.keys=next;this.render()}
+      },{type:"weather/subscribe_forecast",entity_id:id,forecast_type:"daily"}))
+        .then(fn=>{if(sub.closed)return fn?.();if(typeof fn==="function")releases.push(fn)}).catch(()=>{});
+    }
   }
   selectPreset(key){
     if(!hasOwn(PRESETS,key))return;
-    const patch=Object.fromEntries(styleKeys.map(k=>[k,null]));
+    const patch=Object.fromEntries(styleKeys.filter(k=>!["icon_style","icon_motion","icon_contrast"].includes(k)).map(k=>[k,null]));
     patch.preset=key==="signature"?null:key;
     if(key==="station"){
       for(const kind of ["now","forecast"]){
@@ -1757,7 +2179,7 @@ class WeatherEditor extends ELEMENT {
     const pane=this.$("panels");
     pane.innerHTML=`<label class="switchline"><span>Follow Home Assistant theme<small>Use dashboard surfaces and colors. Turn off to use preset colors.</small></span><input id="follow" type="checkbox"></label>
       <div class="head">Appearance presets</div>
-      <small>Choosing a preset resets styling. Your sources and layout stay in place.</small>
+      <small>Presets keep your weather sources, layout, icon style, motion and contrast.</small>
       <div class="presets" id="presets"></div>
       <small>${this.config.follow_theme?"Theme colors override preset colors. ":""}Weather station adds feels like, humidity, dew point and UV when available.</small>`;
     this.$("follow").checked=this.config.follow_theme===true;
@@ -1794,12 +2216,12 @@ class WeatherEditor extends ELEMENT {
     const states=this._hass.states||{};
     const days=states[c.forecast_entity]?.attributes?.daily;
     this.availableExtras=now?discover([states[c.entity]?.attributes]):discover(Array.isArray(days)?days:[]);
-    const keys=now?this.availableExtras:this.pendingPreview?.keys||this.availableExtras;
+    const keys=now?this.availableExtras:[...this.availableExtras,...(this.pendingPreview?.keys||[])];
     const extras=new Set([...keys.map(k=>"attr:"+k),...[...selected].filter(k=>k.startsWith("attr:")&&extraKey(k.slice(5)))]);
     const menus=[
       ["Main readings",[clock,...BASE_FIELDS[kind].filter(k=>!WINDS.includes(k)),"condition"]],
       ["Wind",WINDS],
-      ["More weather readings",[...WEATHER_KEYS,...(now?["visibility","ozone"]:["precipitation"])]],
+      ["More weather readings",[...detailKeys(kind)]],
       ["Provider extras",[...extras]]
     ];
     for(const [i,[title,options]] of menus.entries()){
@@ -1849,16 +2271,17 @@ class WeatherEditor extends ELEMENT {
       if(!source&&!reason&&!this.config[key+"_entity"]&&key!=="condition")continue;
       let display=value==null?"—":value;
       if(value!=null){
-        if(key==="observation_time")display=presentation(hass,hass.config?.time_zone||"UTC").time(value);
+        if(entry.display!=null)display=entry.display;
+        else if(key==="observation_time")display=presentation(hass,hass.config?.time_zone||"UTC").time(value);
         else if(["temperature","observed_high","observed_low"].includes(key))display=degrees(value);
-        else if(["wind_speed","wind_gust"].includes(key))display=Math.round(value)+" "+units.wind;
+        else if(["wind_speed","wind_gust"].includes(key))display=Math.round(value)+" "+(entry.unit||units.wind);
         else if(key==="rain_today")display=Number(value.toFixed(2))+" "+units.rain;
       }
       const role=!source?"Missing":reason?"Fallback":source===this.config.entity?"Provider":"Sensor";
       item(key==="condition"?"Sky condition":FIELD_NAMES[key],display,source,role,reason||
         (current.readings[key]?.expires<=Date.now()?"Stale":key==="condition"?"Icon and condition text":""));
     }
-    for(const [name,value] of current.details)item(name,value,this.config.entity,"Provider","");
+    for(const [name,value] of current.extras)item(name,value,this.config.entity,"Provider","");
     const output=`<p>Current observations · Read only. Change overrides under Weather. A missing sky condition does not hide valid readings.</p>${rows.join("")}`;
     if(pane!==this.sourcePane||this.sourceHTML!==output){
       pane.innerHTML=output;this.sourcePane=pane;this.sourceHTML=output;
