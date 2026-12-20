@@ -1,5 +1,14 @@
 # Release notes
 
+## v0.3.1 · Editor and data freshness
+- Editor icons and the selected tab use light blue on dark themes and navy on light themes. Set forecast days to zero for NOW only, including with a weather provider.
+
+- **Removed weather alerts.** Use your separate warning display before upgrading. The card stops reading alert sources. The editor drops obsolete alert keys on the next change. Your sensors remain untouched.
+- Weather, Appearance and Behavior group the controls. Adjust values with sliders or numeric fields. Use the swatches or enter a hex color. Individual resets, section resets and Undo stay inside the editor.
+- Observation age defaults to 60 minutes with a maximum of 180. Forecast age defaults to 6 hours with a maximum of 24. Saved ages within range are retained. Zero still disables a limit. Reset a field to adopt its new default.
+- Astrantero navy, blue, gold and white are the starting colors. Existing color overrides still apply.
+- Retain the original card type and resource name for production. The version number appears in the editor.
+
 ## v0.3.0 · Appearance and flexible data sources
 
 - Use a primary weather entity, individual sensors or both. Valid attributes remain available when the weather condition is unknown or unavailable.

@@ -24,7 +24,7 @@ test("empty YAML and editor defaults produce identical appearance", () => {
   assert.equal(vars["icon-gap"], "5px");
   assert.equal(vars.radius, "11px");
   assert.equal(vars.shadow, "none");
-  assert.deepEqual(rgb(vars["now-foot"]), [9,77,140]);
+  assert.deepEqual(rgb(vars["now-foot"]), [0,99,162]);
   assert.match(vars["forecast-bg"], /154deg/);
 });
 
@@ -43,7 +43,7 @@ test("native selector defaults are valid and conditional controls reference real
 
 test("automatic colors and high contrast meet their targets across sampled opaque gradients", () => {
   const colors = [[0,0,0],[255,255,255],[115,115,115],[0,150,255],[250,220,0],[200,20,20],
-    [11,111,180],[5,59,138],[120,0,200],[0,160,18]];
+    [0,133,202],[7,26,64],[120,0,200],[0,160,18]];
   for (const text_mode of ["auto","contrast"]) for (const color of colors) for (const strength of [0,100,150]) {
     const { vars } = appearance({ text_mode, now_color:color, forecast_color:color, gradient_strength:strength });
     const goal = text_mode === "auto" ? 4.5 : 7;
@@ -75,7 +75,7 @@ test("custom colors support links, independent values, footer overrides and cont
 test("opacity leaves text opaque, custom angles and zero values work", () => {
   const {vars,warnings}=appearance({background_opacity:65,gradient_direction:"custom",gradient_angle:0,
     corner_radius:0,icon_gap:0,gradient_strength:0});
-  assert.match(vars["now-bg"],/0deg, rgba\(11,111,180,0.65\)/);
+  assert.match(vars["now-bg"],/0deg, rgba\(0,133,202,0.65\)/);
   assert.equal(vars["icon-gap"],"0px");
   assert.equal(vars.radius,"0px");
   assert.match(vars["now-primary"],/,1\)$/);

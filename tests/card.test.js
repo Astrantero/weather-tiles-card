@@ -65,7 +65,7 @@ const createHA = (connection) => ({ connection, config: { time_zone: "UTC", unit
 test("registers the exact download in the card picker and provides a normal editor", () => {
   assert.equal(repoManifest.name, "Weather Tiles Card");
   assert.equal(window.customCards[0].type, "weather-tiles-card");
-  assert.equal(WeatherTilesCard.getConfigElement, undefined);
+  assert.equal(WeatherTilesCard.getConfigElement().constructor, registered.get("weather-tiles-card-editor"));
   assert.equal(repoManifest.filename, "weather-tiles-card.js");
   assert.equal(registered.get("weather-tiles-card"), WeatherTilesCard);
   assert.deepEqual(window.customCards.map((entry) => entry.name), [repoManifest.name]);
@@ -74,7 +74,7 @@ test("registers the exact download in the card picker and provides a normal edit
   }).entity, "weather.primary");
   const form = WeatherTilesCard.getConfigForm();
   const groups = form.schema.filter((item) => item.type === "expandable");
-  assert.deepEqual(groups.map((g) => g.title), ["Current conditions", "Forecast", "Layout", "Colors and gradients", "Text and icon colors", "Typography", "Weather icons", "Tile styling", "Wind footer", "Appearance defaults", "Daily observations", "Alerts", "Navigation", "Advanced"]);
+  assert.deepEqual(groups.map((g) => g.title), ["Current conditions", "Forecast", "Layout", "Colors and gradients", "Text and icon colors", "Typography", "Weather icons", "Tile styling", "Wind footer", "Daily observations", "Navigation", "Advanced"]);
   assert.ok(groups.every((g) => g.flatten === true));
   const fields = form.schema.flatMap((item) => item.schema || [item]);
   const byName = Object.fromEntries(fields.map((f) => [f.name, f]));
@@ -91,7 +91,7 @@ test("registers the exact download in the card picker and provides a normal edit
   assert.equal(byName.minimum_card_width.default, 84);
   assert.equal(byName.forecast_entity.selector.entity.filter[0].domain, "sensor");
   assert.deepEqual(byName.observed_high_entity.selector.entity.filter[0].domain, ["sensor", "input_number"]);
-  for (const name of ["observed_low_entity", "rain_today_entity", "alert_entity", "secondary_alert_entity",
+  for (const name of ["observed_low_entity", "rain_today_entity",
     "utc_midnight_is_date", "now_path", "today_path", "forecast_path"]) assert.ok(byName[name]);
   assert.equal(byName.tile_height.visible.value, "custom");
   assert.equal(byName.adjust_low.default, false);
@@ -150,20 +150,17 @@ test("reports a provider error and still renders NOW", async (t) => {
   assert.match(card._status.textContent, /Could not load/);
 });
 
-test("uses optional local forecast and alert sensors without subscribing", async (t) => {
+test("uses optional local forecast without subscribing", async (t) => {
   const card = new WeatherTilesCard();
   t.after(() => { card.isConnected = false; card.disconnectedCallback(); });
-  card.setConfig({ entity: "weather.primary", forecast_entity: "sensor.forecast", alert_entity: "sensor.alerts" });
+  card.setConfig({ entity: "weather.primary", forecast_entity: "sensor.forecast" });
   const hass = createHA({ subscribeMessage() { assert.fail("Should read local forecast sensor"); } });
   hass.states["sensor.forecast"] = { state: "1", attributes: { daily: [{ date: date(), temperature: 39 }] } };
-  hass.states["sensor.alerts"] = { state: "1", attributes: { Alerts: [{ Event: "<Special Weather>", Severity: "Severe" }] } };
   card.hass = hass;
   card.connectedCallback();
   await wait();
   assert.equal(card._lastTileCount, 2);
   assert.equal(card._status.hidden, true);
-  assert.equal(card._alerts.children[0].textContent, "<Special Weather>");
-  assert.equal(card._alerts.children[0].innerHTML, undefined);
 });
 
 function mounted(t, config, hass = createHA()) {
@@ -191,7 +188,6 @@ test("empty or cleared entity is blank, stops timers and disconnects", async (t)
   assert.equal(released, 1);
   assert.equal(card._rows.children.length, 0);
   assert.equal(card._status.textContent, "");
-  assert.ok(card._alerts.hidden);
   assert.equal(card._clockTimer, undefined);
 });
 
@@ -268,42 +264,37 @@ test("unchanged rows survive updates and locale changes refresh the affected til
   assert.equal(card._rows.children[0].children[1], today);
 });
 
-test("the next scheduled wake removes expired alerts and changes stale labels", async (t) => {
+test("the next scheduled wake changes stale labels", async (t) => {
   const start = Date.parse("2026-02-01T08:00:00Z");
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: start });
   const hass = createHA();
   hass.states["weather.primary"] = { ...entities["weather.primary"], last_updated: new Date(start).toISOString() };
-  hass.states["sensor.alerts"] = { state: "1", attributes: { Alerts: [{ Event: "Fog Advisory", Expires: start + 30000 }] } };
-  const card = mounted(t, { entity: "weather.primary", alert_entity: "sensor.alerts", now_stale_minutes: 1 }, hass);
+  const card = mounted(t, { entity: "weather.primary", now_stale_minutes: 1 }, hass);
   await wait();
-  assert.equal(card._alerts.hidden, false);
   t.mock.timers.tick(30050);
   await wait();
-  assert.equal(card._alerts.hidden, true);
   assert.doesNotMatch(card._rows.children[0].children[0].innerHTML, /STALE/);
   t.mock.timers.tick(30000);
   await wait();
   assert.match(card._rows.children[0].children[0].innerHTML, /STALE/);
 });
 
-test("v0.1.1 flat configuration keeps its observations, alerts, links and forecast source", async (t) => {
+test("v0.1.1 flat configuration keeps its observations, links and forecast source", async (t) => {
   const hass = createHA();
   const config = Object.freeze({
     type: "custom:weather-tiles-card", entity: "weather.primary", show_current: true,
     forecast_days: 2, minimum_card_width: 80, forecast_entity: "sensor.daily",
     observed_high_entity: "sensor.high", observed_low_entity: "sensor.low", rain_today_entity: "sensor.rain",
-    alert_entity: "sensor.alerts", secondary_alert_entity: "sensor.secondary", utc_midnight_is_date: true,
+    utc_midnight_is_date: true,
     now_path: "/local/now", today_path: "/local/today", forecast_path: "/local/days",
   });
   hass.states["sensor.daily"] = { state: "ok", attributes: { daily: [0, 1, 2].map((days) =>
     ({ datetime: date(days) + "T00:00:00Z", temperature: 44, templow: 32 })) } };
   hass.states["sensor.low"] = { state: "26", attributes: { date: date() } };
   hass.states["sensor.rain"] = { state: "1.5", attributes: { date: date(), unit_of_measurement: "mm" } };
-  hass.states["sensor.secondary"] = { state: "1", attributes: { alerts: [{ Event: "Winter Storm Watch" }] } };
   const card = mounted(t, config, hass);
   await wait();
   const tiles = card._rows.children[0].children;
-  assert.equal(card._alerts.children[0].textContent, "Winter Storm Watch");
   assert.deepEqual(tiles.map((tile) => tile.attributes.get("href")), [config.now_path, config.today_path, config.forecast_path]);
   assert.match(tiles[0].innerHTML, /1.5 mm/);
   assert.match(tiles[0].innerHTML, /60°.*26°/);
@@ -434,4 +425,34 @@ test("failed forecast retries without reloading or losing NOW",async(t)=>{
   assert.equal(attempts,2);
   assert.equal(card._lastTileCount,2);
   assert.equal(card._status.hidden,true);
+});
+
+test("legacy alert keys neither render nor keep an empty card alive",async(t)=>{
+  const hass=createHA();
+  hass.states["sensor.old"]={state:"1",attributes:{Alerts:[{Event:"Test"}]}};
+  const card=mounted(t,{alert_entity:"sensor.old",secondary_alert_entity:"sensor.old"},hass);
+  await wait();
+  assert.equal(card._lastTileCount,0);
+  assert.equal(card._clockTimer,undefined);
+  assert.equal(card.shadowRoot.getElementById("alerts"),undefined);
+  assert.ok(!JSON.stringify(WeatherTilesCard.getConfigForm()).includes("alert_entity"));
+});
+
+test("NOW only skips forecasts, then releases a live feed when returning to zero days", async t => {
+  let calls = 0, released = 0;
+  const hass = createHA({subscribeMessage(){calls++; return () => {released++;};}});
+  const config = {entity:"weather.primary",forecast_days:0};
+  const card = mounted(t, config, hass);
+  await wait();
+  assert.equal(calls,0);
+  assert.equal(card._lastTileCount,1);
+  assert.ok(card._status.hidden);
+  card.setConfig({...config,forecast_days:3});
+  await wait();
+  assert.equal(calls,1);
+  card.setConfig(config);
+  await wait();
+  assert.equal(released,1);
+  assert.equal(card._lastTileCount,1);
+  assert.ok(card._status.hidden);
 });

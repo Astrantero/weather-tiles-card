@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { balancedRows, weatherAlerts, weatherTiles } from "../weather-tiles-card.js";
+import { balancedRows, weatherTiles } from "../weather-tiles-card.js";
 
 const now = Date.parse("2026-12-31T23:30:00-07:00");
 const weather = {
@@ -78,26 +78,6 @@ test("provider UTC midnight setting changes the day label when selected", () => 
   assert.equal(weatherTiles(hass, config, forecast, now).tiles[1].label, "TODAY");
   const alternate = { ...config, utc_midnight_is_date: true };
   assert.equal(weatherTiles(hass, alternate, forecast, now).tiles[1].label, "FRI");
-});
-
-test("optional NWS-style alert sensors combine titles and suppress expired/test entries", () => {
-  const states = {
-    "sensor.nws_one": { state: "3", attributes: { Alerts: [
-      { ID: "x", Event: "Wind Warning", Severity: "Severe", Certainty: "Likely" },
-      { Event: "Test Message", Severity: "Extreme", Status: "Test" },
-      { Event: "Ice Warning", Severity: "Severe", Certainty: "Observed", Expires: "2026-12-30T00:00:00Z" },
-    ] } },
-    "sensor.nws_two": { state: "2", attributes: { alerts: [
-      { Event: "Wind Warning", Severity: "Moderate", Certainty: "Likely" },
-      { Event: "Fog Advisory", Severity: "Moderate", Certainty: "Likely" },
-    ] } },
-  };
-  const cfg = { alert_entity: "sensor.nws_one", secondary_alert_entity: "sensor.nws_two" };
-  assert.deepEqual(weatherAlerts(states, cfg, now), [
-    { title: "Wind Warning", tier: 3 }, { title: "Fog Advisory", tier: 2 },
-  ]);
-  states["sensor.nws_two"].attributes.alerts.push({ Type: "Cancel", References: [{ identifier: "x" }] });
-  assert.equal(weatherAlerts(states, cfg, now)[0].tier, 2);
 });
 
 test("clocks, date ordering and weekday names respect separate locale preferences", () => {
@@ -209,7 +189,7 @@ test("fresh fallback wins over stale, both stale retain the preferred temperatur
   const both=mixed(opts,{...sensors,"weather.home":{...weather,last_updated:new Date(now-110*60000).toISOString()}});
   assert.equal(both.high,8);
   assert.equal(both.stale,true);
-  assert.equal(both.expires,now+90*60000);
+  assert.equal(both.expires,now+60*60000);
   assert.equal(mixed({...opts,now_stale_minutes:0},sensors).high,8);
 });
 
@@ -222,4 +202,23 @@ test("daily weather attributes require today's date, even with an unavailable co
   assert.equal(tile.precip,"0.30″");
   attrs.measurement_date="2026-12-30";
   assert.equal(mixed({},{"weather.home":obj}).observedHigh,null);
+});
+
+test("observation age defaults to 60 minutes and caps at three hours", () => {
+  const check=(age,opt={})=>weatherTiles({...hass,states:{"weather.home":{...weather,
+    last_updated:new Date(now-age*1000).toISOString()}}},{...config,...opt},undefined,now).tiles[0].stale;
+  assert.equal(check(3599),false);
+  assert.equal(check(3600),true);
+  assert.equal(check(10799,{now_stale_minutes:180}),false);
+  assert.equal(check(10800,{now_stale_minutes:10080}),true);
+  assert.equal(check(11000,{now_stale_minutes:0}),false);
+});
+
+test("forecast age defaults to six hours and caps at one day", () => {
+  const check=(age,opt={})=>weatherTiles(hass,{...config,...opt},{issued:now-age*1000,rows},now).tiles[1].stale;
+  assert.equal(check(21599),false);
+  assert.equal(check(21600),true);
+  assert.equal(check(86399,{forecast_stale_minutes:1440}),false);
+  assert.equal(check(86400,{forecast_stale_minutes:10080}),true);
+  assert.equal(check(90000,{forecast_stale_minutes:0}),false);
 });

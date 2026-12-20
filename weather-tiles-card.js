@@ -1,4 +1,4 @@
-/* Weather Tiles Card 0.3.0. The source file is also the release asset. */
+/* Weather Tiles Card 0.3.1. The source file is also the release asset. */
 const STYLES = `
 :host { display: block; width: 100%; min-width: 0; }
 ha-card { background: none; border: 0; box-shadow: none; }
@@ -12,7 +12,7 @@ ha-card { background: none; border: 0; box-shadow: none; }
   flex: 1 1 auto; height: var(--preferred-height); min-height: var(--minimum-height);
   grid-auto-rows: minmax(80px, 1fr);
 }
-:host([manual-height]) #alerts, :host([manual-height]) #status { flex: none; }
+:host([manual-height]) #status { flex: none; }
 .wx-tile {
   display: block;
   flex: 0 1 var(--tile-width);
@@ -171,8 +171,8 @@ const roles = [
 ];
 const APPEARANCE = [
   ["colors", "Colors and gradients", [
-    RGB("now_color", "NOW background", [11, 111, 180]),
-    RGB("forecast_color", "Forecast background", [5, 59, 138]),
+    RGB("now_color", "NOW background", [0, 133, 202]),
+    RGB("forecast_color", "Forecast background", [7, 26, 64]),
     SIZE("gradient_strength", "Gradient strength (0 for solid)", 100, 0, 150, 5, "%"),
     PICK("gradient_direction", "Gradient direction", "original", { original: "Original · 154°",
       vertical: "Down", horizontal: "Right", diagonal: "Down right", reverse: "Down left", custom: "Custom angle" }),
@@ -198,14 +198,14 @@ const APPEARANCE = [
   ]],
   ["styling", "Tile styling", [
     SIZE("corner_radius", "Corner radius", 11, 0, 28),
-    SIZE("border_width", "Border width", 0, 0, 4), RGB("border_color", "Border color", [159, 198, 255]),
+    SIZE("border_width", "Border width", 0, 0, 4), RGB("border_color", "Border color", [255, 215, 0]),
     SIZE("background_opacity", "Background opacity", 100, 30, 100, 5, "%"),
     SIZE("shadow_strength", "Shadow strength", 0, 0, 100, 5, "%"),
   ]],
   ["footer", "Wind footer", [
     PICK("footer_mode", "Footer backgrounds", "auto", { auto: "Automatic", custom: "Custom" }),
-    RGB("now_footer_color", "NOW footer", [9, 77, 140], customFoot),
-    RGB("forecast_footer_color", "Forecast footer", [7, 44, 100], customFoot),
+    RGB("now_footer_color", "NOW footer", [0, 99, 162], customFoot),
+    RGB("forecast_footer_color", "Forecast footer", [9, 11, 26], customFoot),
     SIZE("divider_width", "Divider thickness", 1, 0, 4),
     SIZE("divider_opacity", "Divider opacity", 20, 0, 100, 5, "%"),
   ]],
@@ -252,8 +252,8 @@ function palette(o, kind) {
   const current = kind === "now";
   const base = o[kind + "_color"];
   const strength = o.gradient_strength / 100;
-  const stops = [shade(base, current ? [14,16,16] : [5,24,20], strength), base,
-    shade(base, current ? [-3,-28,-28] : [3,-12,-33], strength)];
+  const stops = [shade(base, current ? [0,0,0] : [6,24,34], strength), base,
+    shade(base, current ? [-3,-28,-28] : [-3,-9,-18], strength)];
   const footer = o.footer_mode === "custom" ? o[kind + "_footer_color"] :
     shade(base, current ? [-2,-34,-40] : [2,-15,-38], 1);
   const custom = o.text_mode === "custom";
@@ -292,6 +292,10 @@ function palette(o, kind) {
         if (score(color, surfaces) >= target) break;
       }
     }
+    if (!current && role === "icon" && o.text_mode === "auto" &&
+        base.join(",") === "7,26,64" && score([255,215,0], surfaces) >= target) {
+      color = [255,215,0];
+    }
     text[role] = color;
   }
   return { stops, footer: foot[0], text, warnings };
@@ -307,7 +311,7 @@ export function appearance(config = {}) {
     "title-weight":o.heading_weight, "main-weight":o.temperature_weight, "body-weight":o.support_weight,
     radius:o.corner_radius + "px", outline:`${o.border_width}px solid ${rgba(o.border_color)}`,
     shadow: o.shadow_strength ? `0 4px 12px ${rgba(BLACK, o.shadow_strength / 100)}` : "none",
-    divider:`${o.divider_width}px solid ${rgba(WHITE, o.divider_opacity / 100)}`,
+    divider:`${o.divider_width}px solid ${rgba([255, 215, 0], o.divider_opacity / 100)}`,
   };
   const warnings = [];
   for (const kind of ["now", "forecast"]) {
@@ -473,8 +477,8 @@ export function nextMidnight(zone, now) {
   return hi * 1000;
 }
 
-function staleAt(stamp, minutes, fallback) {
-  const limit = setting(minutes, fallback, 0, 10080);
+function staleAt(stamp, minutes, fallback, maximum) {
+  const limit = setting(minutes, fallback, 0, maximum);
   return stamp !== null && limit > 0 ? stamp + limit * 60000 : Infinity;
 }
 
@@ -534,9 +538,10 @@ export function balancedRows(count, width, minimum = 84, gap = GAP) {
 
 const CURRENT_KEYS = ["entity", "temperature_entity", "condition_entity", "wind_speed_entity",
   "wind_gust_entity", "wind_bearing_entity", "observed_high_entity", "observed_low_entity", "rain_today_entity"];
+const forecastDays = config => setting(config.forecast_days, 7, config.show_current === false ? 1 : 0, 14);
 const FORECAST_KEYS = ["forecast_entity", "forecast_weather_entity", "entity"];
 const WATCHED = [...CURRENT_KEYS, "observation_time_entity", "forecast_entity",
-  "forecast_weather_entity", "alert_entity", "secondary_alert_entity"];
+  "forecast_weather_entity"];
 const configured = (config) => config && WATCHED.some((key) => config[key]);
 
 // Never infer attribute availability from the weather condition string.
@@ -546,7 +551,7 @@ function observations(state, config, units, today, calendar, now) {
   const weatherTime = firstValidStamp(now, [a.observation_time, a.observation_timestamp,
     a.observed_at, a.obs_time, weather?.last_updated]);
   const explicit = firstValidStamp(now, [state[config.observation_time_entity]?.state]);
-  const deadline = (stamp) => staleAt(stamp, config.now_stale_minutes, 90);
+  const deadline = (stamp) => staleAt(stamp, config.now_stale_minutes, 60, 180);
   const readings = {};
   function choose(key, raw, unit, convert, daily = false) {
     const sensor = state[config[key + "_entity"]];
@@ -622,7 +627,7 @@ export function weatherTiles(hass, config, forecast, now = Date.now()) {
   };
   if (!configured(config)) return { tiles: [], temperatureUnit: units.temperature, hasForecast: false };
   const format = presentation(hass, zone);
-  const steps = setting(config.forecast_days, 7, 1, 14);
+  const steps = forecastDays(config);
   const map = new Map();
   for (const row of forecast?.rows || []) {
     const date = calendar.keyForValue(row?.datetime || row?.date, config.utc_midnight_is_date);
@@ -647,7 +652,7 @@ export function weatherTiles(hass, config, forecast, now = Date.now()) {
   }
 
   const issued = firstValidStamp(now, [forecast?.issued]);
-  const expires = staleAt(issued, config.forecast_stale_minutes, 720);
+  const expires = staleAt(issued, config.forecast_stale_minutes, 360, 1440);
   const useHigh = config.adjust_high !== false && observedHigh !== null;
   const useLow = config.adjust_low === true && observedLow !== null;
   for (let i = 0; i < steps; i++) {
@@ -674,19 +679,6 @@ export function weatherTiles(hass, config, forecast, now = Date.now()) {
   return { tiles, temperatureUnit: units.temperature, hasForecast: map.size > 0 };
 }
 
-const ALERT_STYLE = `
-#alerts {
-  display: grid;
-  gap: 4px;
-  margin-bottom: 8px;
-  border-radius: 11px;
-  padding: 6px 12px;
-  text-align: center;
-  font-size: 0.875rem;
-  font-weight: 700;
-}
-#alerts[hidden] { display: none; }
-`;
 function normalizedPath(path) {
   return typeof path === "string" && /^\/(?!\/)[^\\\s]*$/.test(path) ? path : null;
 }
@@ -740,61 +732,14 @@ function sensorForecast(sensor) {
   };
 }
 
-const ALERT_COLORS = ["#ffffff", "#ffff00", "#ffa500", "#b22222", "#9400d3"];
-
-export function weatherAlerts(states, config, now = Date.now(), onExpiry) {
-  const events = new Map();
-  const canceled = new Set();
-  const records = [];
-  for (const id of [config.alert_entity, config.secondary_alert_entity]) {
-    const sensor = states[id];
-    if (!available(sensor)) continue;
-    const entries = sensor.attributes?.Alerts ?? sensor.attributes?.alerts;
-    if (Array.isArray(entries)) records.push(...entries);
-  }
-  const key = (raw) => String(raw ?? "").trim().toLowerCase();
-  const value = (row, name) => row?.[name] ?? row?.[name.toLowerCase()] ?? row?.properties?.[name.toLowerCase()];
-  const active = (record) => {
-    const status = key(value(record, "Status"));
-    const ends = [value(record, "Expires"), value(record, "Ends")].map(instant).filter((t) => t !== null);
-    if (onExpiry) for (const end of ends) if (end > now) onExpiry(end);
-    return (!status || status === "actual") && ends.every((t) => t > now);
-  };
-  const levels = new Map([["extreme", 4], ["severe", 3], ["moderate", 2], ["minor", 1]]);
-  for (const record of records) {
-    if (!active(record)) continue;
-    const type = key(value(record, "Type") ?? value(record, "messageType"));
-    const refs = value(record, "References");
-    if (["cancel", "update"].includes(type) && Array.isArray(refs)) {
-      for (const ref of refs) {
-        if (typeof ref === "string") canceled.add(key(ref));
-        else if (ref?.identifier) canceled.add(key(ref.identifier));
-      }
-    }
-  }
-  for (const record of records) {
-    const title = value(record, "Event");
-    if (typeof title !== "string" || !title.trim() || /\b(test|test message|administrative message)\b/i.test(title)) continue;
-    const type = key(value(record, "Type") ?? value(record, "messageType"));
-    if (!active(record) || type === "cancel") continue;
-    const id = key(value(record, "ID") || value(record, "Identifier"));
-    if (id && canceled.has(id)) continue;
-    const severity = key(value(record, "Severity"));
-    const certainty = key(value(record, "Certainty"));
-    let tier = levels.get(severity) ?? 0;
-    if (certainty === "possible") tier = Math.min(tier, 1);
-    else if (!["likely", "observed"].includes(certainty)) tier = 0;
-    if (/\bwatch\b/i.test(title) && tier < 4) tier = Math.min(tier, 1);
-    if (title.trim().toLowerCase() === "special weather statement") tier = Math.max(tier, 1);
-    const current = events.get(key(title));
-    if (!current || tier > current.tier) events.set(key(title), { title: title.trim(), tier });
-  }
-  return [...events.values()].sort((a, b) => b.tier - a.tier || a.title.localeCompare(b.title));
-}
-
 const ELEMENT = globalThis.HTMLElement ?? class {};
 
 export class WeatherTilesCard extends ELEMENT {
+  static version = "0.3.1";
+  static getConfigElement() {
+    return document.createElement(CARD_TYPE + "-editor");
+  }
+
   static getConfigForm() {
     return configForm();
   }
@@ -812,15 +757,13 @@ export class WeatherTilesCard extends ELEMENT {
     this._forecastStatus = "";
     this._width = 0;
     this.attachShadow({ mode: "open" });
-    this.shadowRoot.innerHTML = `<style>${STYLES}${ALERT_STYLE}</style><ha-card>
-      <div id="alerts" hidden></div>
+    this.shadowRoot.innerHTML = `<style>${STYLES}</style><ha-card>
       <div id="rows" role="group" aria-label="Weather forecast"></div>
       <p id="status" role="status" hidden></p>
       <div id="contrast-note" role="status" hidden></div>
     </ha-card>`;
     this._note = this.shadowRoot.getElementById("contrast-note");
     this._rows = this.shadowRoot.getElementById("rows");
-    this._alerts = this.shadowRoot.getElementById("alerts");
     this._status = this.shadowRoot.getElementById("status");
   }
 
@@ -889,7 +832,7 @@ export class WeatherTilesCard extends ELEMENT {
   getCardSize() {
     const tiles = this._lastTileCount ?? 1;
     const n = balancedRows(tiles, this._width, this._minimumWidth, this._gap).length;
-    const extra = (this._alerts.offsetHeight || 0) + (this._status.offsetHeight || 0);
+    const extra = (this._status.offsetHeight || 0);
     return Math.max(1, Math.ceil((n * this._tileHeight + Math.max(0, n - 1) * this._rowGap + extra) / 50));
   }
 
@@ -945,12 +888,13 @@ export class WeatherTilesCard extends ELEMENT {
   // Prefer one complete dated feed. Keep higher-priority subscriptions listening for recovery.
   _syncForecast(now) {
     const { _config: config, _hass: hass } = this;
+    if (!forecastDays(config)) return this._disconnectForecast();
     const connection = hass.connection;
     if (connection !== this._connection) this._disconnectForecast();
     this._connection = connection;
     const calendar = homeCalendar(hass.config?.time_zone || "UTC");
     const today = calendar.keyFor(now);
-    const end = Date.parse(today) + DAY_MS * setting(config.forecast_days, 7, 1, 14);
+    const end = Date.parse(today) + DAY_MS * forecastDays(config);
     const usable = (data) => data?.rows?.some((row) => {
       const key = calendar.keyForValue(row?.datetime || row?.date, config.utc_midnight_is_date);
       return key && key >= today && Date.parse(key) < end && usableRow(row);
@@ -1013,12 +957,11 @@ export class WeatherTilesCard extends ELEMENT {
     if (!hass || !configured(config)) {
       this._disconnectForecast();
       this._rows.replaceChildren();
-      this._alerts.replaceChildren();
-      this._alerts.hidden = this._status.hidden = this._note.hidden = true;
+      this._status.hidden = this._note.hidden = true;
       this._status.textContent = "";
       this._lastTileCount = 0;
       this._tileCache.clear();
-      this._layout = this._alertKey = undefined;
+      this._layout = undefined;
       return;
     }
     const now = Date.now();
@@ -1032,22 +975,6 @@ export class WeatherTilesCard extends ELEMENT {
     this._syncForecast(now);
     for (const feed of this._feeds.values()) if (feed.retryAt) wake = Math.min(wake, feed.retryAt);
     const { tiles, temperatureUnit, hasForecast } = weatherTiles(hass, config, this._forecast, now);
-    const alerts = weatherAlerts(hass.states, config, now, (end) => { wake = Math.min(wake, end); });
-    const alertKey = JSON.stringify(alerts);
-    if (this._alertKey !== alertKey) {
-      this._alertKey = alertKey;
-      this._alerts.replaceChildren(...alerts.map(({ title }) => {
-        const el = doc.createElement("div");
-        el.textContent = title;
-        return el;
-      }));
-      this._alerts.hidden = !alerts.length;
-      if (alerts.length) {
-        this._alerts.style.background = ALERT_COLORS[alerts[0].tier];
-        this._alerts.style.color = alerts[0].tier >= 3 ? "#ffffff" : "#111111";
-      }
-    }
-
     // Keep links and unchanged icon nodes alive while temperatures or timestamps change.
     const cache = new Map();
     const elements = tiles.map((tile) => {
@@ -1091,7 +1018,7 @@ export class WeatherTilesCard extends ELEMENT {
       if (focused && elements.includes(focused)) focused.focus({ preventScroll: true });
     }
     let status = "";
-    if (FORECAST_KEYS.some((key) => config[key]) && !hasForecast) {
+    if (forecastDays(config) && FORECAST_KEYS.some((key) => config[key]) && !hasForecast) {
       status = this._forecastStatus || "No dated forecast is available.";
     }
     if (this._status.textContent !== status) this._status.textContent = status;
@@ -1118,7 +1045,7 @@ function configForm() {
     field(name, label, { entity: { filter: [{ domain }] } }, undefined, help);
   const toggle = (name, label, initial, help) => field(name, label, { boolean: {} }, initial, help);
   const number = (name, label, min, max, initial, help) =>
-    field(name, label, { number: { min, max, step: 1, mode: "box" } }, initial, help);
+    field(name, label, { number: { min, max, step: 1, mode: "slider" } }, initial, help);
   const choice = (name, label, initial, choices, help) =>
     field(name, label, { select: { mode: "dropdown",
       options: Object.entries(choices).map(([value, label]) => ({ value, label })) } }, initial, help);
@@ -1126,7 +1053,7 @@ function configForm() {
   const path = (name, label) => field(name, label, { text: {} }, undefined, "Local path, e.g. /dashboard-home/weather");
   const schema = [
     entity("entity", "Weather entity", "weather", "Optional primary weather provider. You can use individual sensors alone."),
-    number("forecast_days", "Forecast days including today", 1, 14, 7),
+    number("forecast_days", "Forecast days including today", 0, 14, 7, "Choose 0 for NOW only."),
     toggle("show_current", "Show NOW", true),
     group("current_conditions", "Current conditions", [
       entity("temperature_entity", "Temperature", readings, "Optional sensors take priority. Missing readings fall back to the weather provider."),
@@ -1167,12 +1094,6 @@ function configForm() {
       return { ...field(name, label, selector, initial, "Default · " + description + help),
         ...(visible ? { visible } : {}) };
     }))),
-    group("restore", "Appearance defaults", [
-      field("default_styles", "Use original settings for", { select: { multiple: true, mode: "dropdown",
-        options: [{ value: "all", label: "All appearance settings" },
-          ...APPEARANCE.map(([value, label]) => ({ value, label }))] } }, [],
-        "Selected groups ignore your overrides. Deselect to use your saved values again. Sources and layout stay unchanged."),
-    ]),
     group("observations", "Daily observations", [
       entity("observed_high_entity", "Today’s observed high", readings),
       entity("observed_low_entity", "Today’s observed low", readings),
@@ -1180,23 +1101,449 @@ function configForm() {
       toggle("adjust_high", "Raise TODAY’s high if the observed high is warmer", true),
       toggle("adjust_low", "Lower TODAY’s low if the observed low is colder", false),
     ]),
-    group("alerts", "Alerts", [
-      entity("alert_entity", "Weather alerts", "sensor", "Choose a sensor with an Alerts or alerts list."),
-      entity("secondary_alert_entity", "Additional weather alerts", "sensor"),
-    ]),
     group("navigation", "Navigation", [
       path("now_path", "NOW dashboard path"), path("today_path", "TODAY dashboard path"),
       path("forecast_path", "Later days dashboard path"),
     ]),
     group("advanced", "Advanced", [
-      number("now_stale_minutes", "Observation age limit (minutes)", 0, 10080, 90, "Zero disables the STALE label."),
-      number("forecast_stale_minutes", "Forecast age limit (minutes)", 0, 10080, 720, "Requires an issue time. Zero disables the STALE label."),
+      number("now_stale_minutes", "Observation age limit (minutes)", 0, 180, 60, "Zero disables the STALE label."),
+      number("forecast_stale_minutes", "Forecast age limit (minutes)", 0, 1440, 360, "Requires an issue time. Zero disables the STALE label."),
     ]),
   ];
   return { schema, computeLabel: (item) => labels.get(item.name), computeHelper: (item) => helpers.get(item.name) };
 }
 
+const keys=n=>n.split(' '), colors=keys('primary secondary precip').flatMap(r=>['now_'+r+'_color','forecast_'+r+'_color']);
+const groups=[
+['Weather','general','General','☀','entity forecast_days show_current'],
+['Weather','current','Current conditions','◉','temperature_entity condition_entity wind_speed_entity wind_gust_entity wind_bearing_entity observation_time_entity'],
+['Weather','daily','Daily observations','↕','observed_high_entity observed_low_entity rain_today_entity adjust_high adjust_low'],
+['Weather','forecast','Forecast','◷','forecast_weather_entity forecast_entity utc_midnight_is_date'],
+['Appearance','layout','Layout and spacing','▦','height_mode tile_size tile_height minimum_card_width maximum_card_width column_gap row_gap show_time show_dates'],
+['Appearance','bg','Backgrounds and gradients','◩','now_color forecast_color gradient_strength gradient_direction gradient_angle background_opacity'],
+['Appearance','type','Text and typography','Aa','text_mode link_colors heading_size heading_weight temperature_size temperature_weight stamp_size secondary_size precip_size support_weight '+colors.join(' ')],
+['Appearance','icon','Weather icons','☁','icon_size icon_gap now_icon_color forecast_icon_color'],
+['Appearance','edges','Borders and shadows','◯','corner_radius border_width border_color shadow_strength'],
+['Appearance','footer','Wind footer','≋','wind_size footer_mode now_footer_color forecast_footer_color now_wind_color forecast_wind_color divider_width divider_opacity'],
+['Behavior','paths','Navigation','↗','now_path today_path forecast_path'],
+['Behavior','age','Data freshness','◴','now_stale_minutes forecast_stale_minutes']
+].map(([tab,id,title,glyph,k])=>({tab,id,title,glyph,list:keys(k)}));
+const styleKeys=groups.filter(g=>g.tab==='Appearance'&&g.id!=='layout').flatMap(g=>g.list);
+
+// The editor owns a draft. Home Assistant owns saving, cancelling and the live preview.
+const schema = configForm();
+const controls = Object.fromEntries(schema.schema.flatMap(g => g.schema || [g]).map(f => [f.name, f]));
+const defaults = Object.fromEntries(Object.values(controls).map(f => [f.name, f.default ?? ""]));
+const hex = rgb => "#" + rgb.map(x => x.toString(16).padStart(2, "0")).join("").toUpperCase();
+const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const names = {
+  entity:"Primary weather provider", forecast_days:"Forecast days (0 for NOW only)", now_stale_minutes:"Current observations",
+  forecast_stale_minutes:"Forecast", minimum_card_width:"Minimum tile width", maximum_card_width:"Maximum tile width",
+  tile_height:"Custom height", column_gap:"Column gap", row_gap:"Row gap", text_mode:"Text and icon colors",
+};
+const hints = {
+  general:"Choose a weather provider or use individual sensors below.",
+  current:"Each sensor overrides just its own measurement. Missing readings fall back to the provider.",
+  daily:"Daily measurements can adjust TODAY even with NOW hidden.",
+  forecast:"Daily sensor first, then the forecast provider, then the primary provider.",
+  layout:"Manual height uses the dashboard Layout tab in Sections.",
+  type:"Automatic colors adapt to each background. Custom unlocks individual color controls.",
+  icon:"For icon colors, select Custom in Text and typography.",
+  footer:"Wind text follows the mode in Text and typography.",
+  paths:"Use local paths such as /dashboard-home/weather.",
+  age:"Turn off a limit to disable its STALE label. Forecasts need an issue time.",
+};
+const duration = m => !m ? "Off" : m % 60 ? m + " min" : m / 60 + " hr";
+
+function editorValues(config) {
+  const values = { ...defaults, ...config, ...styleOptions(config) };
+  for (const [key, field] of Object.entries(controls)) {
+    const spec = field.selector.number;
+    if (spec) values[key] = Math.max(spec.min, Math.min(spec.max, numeric(values[key]) ?? defaults[key]));
+  }
+  return values;
+}
+
+function visibleField(key, v) {
+  if (key === "gradient_angle") return v.gradient_strength > 0 && v.gradient_direction === "custom";
+  if (key === "gradient_direction") return v.gradient_strength > 0;
+  if (key === "border_color") return v.border_width > 0;
+  if (key === "divider_opacity") return v.divider_width > 0;
+  if (key === "show_time") return v.show_current;
+  if (key === "tile_size") return v.height_mode === "auto";
+  if (key === "tile_height") return v.height_mode === "auto" && v.tile_size === "custom";
+  if (key.endsWith("_footer_color")) return v.footer_mode === "custom";
+  if (key === "link_colors") return v.text_mode === "custom";
+  if (/^(now|forecast)_.+_color$/.test(key)) return v.text_mode === "custom" && (!v.link_colors || key.startsWith("now"));
+  return true;
+}
+
+function summary(g, v) {
+  const count = g.list.filter(k => v[k]).length;
+  return {
+    general: (v.entity || "Individual sensors") + (v.forecast_days ? " · " + v.forecast_days + (v.forecast_days === 1 ? " day" : " days") : " · NOW only"),
+    current: count + " sensor overrides",
+    daily: [v.observed_high_entity && "High", v.observed_low_entity && "Low", v.rain_today_entity && "Rain"].filter(Boolean).join(" · ") || "No daily sensors",
+    forecast: v.forecast_entity || v.forecast_weather_entity || v.entity || "No source",
+    layout: (v.height_mode === "auto" ? "Automatic" : "Manual") + " · " + String(v.tile_size).replace("_"," ") + " · " + v.column_gap + " px gap",
+    bg: v.gradient_strength + "% gradient · " + v.background_opacity + "% opacity",
+    type: ({auto:"Automatic",contrast:"High contrast",custom:"Custom"})[v.text_mode] + " · " + v.temperature_size + " px temperature",
+    icon: v.icon_size + " px · " + v.icon_gap + " px gap",
+    edges: v.corner_radius + " px corners · " + v.border_width + " px border",
+    footer: (v.footer_mode === "auto" ? "Automatic" : "Custom") + " · " + v.wind_size + " px wind",
+    paths: count + " destinations", age: duration(v.now_stale_minutes) + " · " + duration(v.forecast_stale_minutes),
+  }[g.id];
+}
+
+const EDITOR_CSS = `
+:host{display:block;color:var(--primary-text-color);--ink:var(--primary-text-color,#071a40);
+--muted:var(--secondary-text-color,#536882);--rule:var(--divider-color,#d9e2ec);--accent:#0085ca;
+--badge:#071a40;--symbol:#fff;--active-symbol:#ffd700;
+--paper:var(--card-background-color,#fff);font:inherit}
+@media(prefers-color-scheme:dark){:host(:not([data-theme])){--badge:#0085ca;--symbol:#fff;--active-symbol:#fff}}
+:host([data-theme="dark"]){--badge:#0085ca;--symbol:#fff;--active-symbol:#fff}
+*{box-sizing:border-box}nav,.tools,.line,.head,.pair{display:flex;gap:8px;align-items:center}
+nav{background:var(--secondary-background-color,#edf3fa);padding:4px;border-radius:12px;gap:3px}
+nav button{flex:1;padding:10px 2px}button,select,input{font:inherit;color:var(--ink);accent-color:var(--accent)}
+button,select,summary,input[type=range],input[type=color],input[type=checkbox]{cursor:pointer}
+button{border:0;border-radius:9px;background:transparent;color:var(--primary-color,#0076b6);font-size:14px;font-weight:600;padding:8px}
+button:hover{background:var(--secondary-background-color,#edf3fa)}button:disabled{opacity:.45;cursor:default}
+nav button{color:var(--ink)}nav button[aria-pressed=true]{background:var(--badge);color:var(--symbol);box-shadow:inset 0 -3px #ffd700}
+details{margin:10px 0;border-radius:14px;border:1px solid var(--rule);background:var(--paper)}
+details[open]{border-color:var(--accent)}summary{display:flex;align-items:center;gap:12px;list-style:none;padding:14px;font-weight:600}
+summary::-webkit-details-marker{display:none}summary:after{content:"";width:7px;height:7px;transform:rotate(45deg);border:solid var(--muted);border-width:0 2px 2px 0;margin-left:auto}
+details[open] summary:after{transform:rotate(225deg)}small,p{display:block;color:var(--muted);font-size:13px;font-weight:400;overflow-wrap:anywhere;line-height:1.45}
+small{margin-top:3px}summary span{min-width:0}.glyph{background:var(--badge);color:var(--symbol);display:grid;place-items:center;width:35px;height:35px;flex:none;border-radius:10px;font-size:17px}
+details[open] .glyph{color:var(--active-symbol);box-shadow:inset 0 -3px #ffd700}.body{padding:0 14px 8px}.field{padding:11px 0;border-top:1px solid var(--rule)}
+.head,.tools{justify-content:space-between}.head{min-height:32px;font-size:14px;font-weight:500}
+.line{margin-top:5px}.line>*{min-width:0}input,select{border:1px solid var(--rule);background:var(--paper);padding:8px;border-radius:8px}
+input[type=number]{width:78px;text-align:right}input[type=range]{flex:1;width:0;margin:0;padding:0;height:32px}
+input[type=color]{width:64px;height:38px;padding:2px}.hex{width:110px;font-family:monospace}
+select,ha-form,.wide{width:100%;min-width:0}.head label{flex:1}input[type=checkbox]{width:38px;height:23px;flex:none;appearance:none;border:0;background:#8392a2;border-radius:20px;padding:3px}
+input:checked[type=checkbox]{background:#0085ca}input[type=checkbox]:before{content:"";display:block;border-radius:50%;background:white;width:17px;height:17px}
+input:checked[type=checkbox]:before{transform:translateX(15px)}.pair span{border-radius:8px;padding:8px;font-weight:600}
+.end{text-align:right}.reset{font-size:13px}.reset:hover{text-decoration:underline}
+[hidden]{display:none!important}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tools{margin:6px 0}.tools small{max-width:78%}.note{color:var(--warning-color,#ac5710)}
+`;
+
+class WeatherEditor extends ELEMENT {
+  constructor() {
+    super();
+    this.attachShadow({mode:"open"});
+    this.tab = "Weather";
+    this.open = new Set(["general","type","age"]);
+    this.history = [];
+    this.ages = {};
+    this.pickers = [];
+    this.$ = id => this.shadowRoot.getElementById(id);
+  }
+  set hass(value) {
+    this._hass = value;
+    const mode = value?.themes?.darkMode;
+    const theme = typeof mode === "boolean" ? (mode ? "dark" : "light") : "";
+    if (theme !== this.editorTheme) {
+      this.editorTheme = theme;
+      if (theme) this.setAttribute("data-theme", theme);
+      else this.removeAttribute?.("data-theme");
+    }
+    for (const picker of this.pickers) picker.hass = value;
+    if (this.config && !this.ready && value) this.render();
+  }
+  setConfig(config) {
+    if (equal(config, this.config)) return;
+    if (this.config) {
+      this.history = [];
+      this.last = "";
+      this.ages = {};
+    }
+    this.config = { ...config };
+    this.values = editorValues(config);
+    if (this._hass) this.render();
+  }
+  emit() {
+    this.dispatchEvent(new CustomEvent("config-changed", {
+      detail:{config:{...this.config}}, bubbles:true, composed:true,
+    }));
+  }
+  change(patch, key = "", message = "") {
+    const next = { ...this.config };
+    // Retire the two obsolete source keys on the first saved edit.
+    delete next.alert_entity;
+    delete next.secondary_alert_entity;
+    // Convert legacy group bypasses only when the corresponding styles are edited.
+    if (Array.isArray(next.default_styles) && Object.keys(patch).some(k => styleKeys.includes(k))) {
+      for (const [group,,list] of APPEARANCE) {
+        if (next.default_styles.includes("all") || next.default_styles.includes(group)) {
+          for (const field of list) delete next[field.name];
+        }
+      }
+      delete next.default_styles;
+    }
+    for (const [name, value] of Object.entries(patch)) {
+      if (value == null || value === "" || equal(value, defaults[name])) delete next[name];
+      else next[name] = value;
+    }
+    if (equal(this.config, next)) return;
+    if (!key || key !== this.last || Date.now() - this.time > 1200) {
+      this.history.push(this.config);
+      if (this.history.length > 40) this.history.shift();
+    }
+    this.last = key;
+    this.time = Date.now();
+    this.config = next;
+    this.values = editorValues(next);
+    this.emit();
+    if (key) this.refresh();
+    else this.render();
+    if (message) this.$("message").textContent = message;
+  }
+  undo() {
+    if (!this.history.length) return;
+    this.last = "";
+    this.config = this.history.pop();
+    this.values = editorValues(this.config);
+    this.emit();
+    this.render();
+  }
+  edit(key, value, continuous = false) {
+    const patch = { [key]:value };
+    const v = this.values;
+    if (key === "forecast_days" && value === 0 && !v.show_current) {
+      patch.show_current = true;
+      this.$("row-show_current").querySelector("input").checked = true;
+    }
+    if (key === "show_current" && !value && !v.forecast_days) patch.forecast_days = defaults.forecast_days;
+    const vars = appearance(v).vars;
+    const rgb = name => vars[name].match(/\d+/g).slice(0,3).map(Number);
+    if (key === "text_mode" && value === "custom" &&
+        !styleKeys.some(k => /_(primary|secondary|wind|icon|precip)_color$/.test(k) && k in this.config)) {
+      for (const kind of ["now","forecast"]) {
+        for (const [role] of roles) patch[kind+"_"+role+"_color"] = rgb(kind+"-"+role);
+      }
+      patch.link_colors = false;
+    }
+    if (key === "footer_mode" && value === "custom") {
+      for (const kind of ["now","forecast"]) {
+        const name = kind+"_footer_color";
+        if (!(name in this.config)) patch[name] = rgb(kind+"-foot");
+      }
+    }
+    this.change(patch, continuous ? key : "");
+  }
+  reset(list, title) {
+    this.change(Object.fromEntries(list.map(k => [k,null])), "", title + " restored");
+  }
+  entity(box, key, field, title) {
+    const value = this.values[key];
+    if (customElements.get("ha-form")) {
+      const picker = document.createElement("ha-form");
+      picker.hass = this._hass;
+      picker.schema = [field];
+      picker.data = value ? { [key]:value } : {};
+      picker.computeLabel = () => title;
+      picker.addEventListener("value-changed", event => {
+        event.stopPropagation();
+        const id = event.detail.value?.[key] || "";
+        if (id !== this.values[key]) this.edit(key, id);
+      });
+      box.append(picker);
+      this.pickers.push(picker);
+      return;
+    }
+    // Searchable fallback for frontends that lazy-load the native form.
+    const input = document.createElement("input");
+    const list = document.createElement("datalist");
+    list.id = "source-" + key;
+    input.setAttribute("list", list.id);
+    input.className = "wide";
+    input.value = value;
+    input.placeholder = "Search entities";
+    const domains = [field.selector.entity.filter[0].domain].flat();
+    input.onfocus = () => {
+      if (list.childElementCount) return;
+      for (const [id, state] of Object.entries(this._hass.states)) {
+        if (domains.includes(id.split(".")[0])) list.append(new Option(state.attributes?.friendly_name || id, id));
+      }
+    };
+    input.onchange = () => this.edit(key, input.value.trim());
+    box.append(input,list);
+  }
+  field(key) {
+    const f = controls[key], s = f.selector, value = this.values[key], title = names[key] || schema.computeLabel(f);
+    const row = document.createElement("div");
+    row.className = "field";
+    row.id = "row-" + key;
+    row.innerHTML = `<div class="head"><label for="input-${key}"></label><button type="button" class="reset">↶ Reset</button></div><div class="line"></div>`;
+    const head = row.firstElementChild, box = row.lastElementChild, reset = head.lastElementChild;
+    const native = s.entity && customElements.get("ha-form");
+    head.firstElementChild.textContent = native ? "" : title;
+    const d = defaults[key];
+    const defaultLabel = s.color_rgb ? hex(d) : s.select ? s.select.options.find(opt => opt.value === d)?.label :
+      key.endsWith("_stale_minutes") ? duration(d) : d === "" ? "empty" : String(d);
+    reset.title = "Restore " + defaultLabel;
+    reset.setAttribute("aria-label", "Reset " + title + " to " + defaultLabel);
+    reset.onclick = () => this.reset([key],title);
+    if (s.number) {
+      const age = key.endsWith("_stale_minutes");
+      const hours = key === "forecast_stale_minutes";
+      const spec = s.number;
+      const unit = age ? (hours ? "hr" : "min") : spec.unit_of_measurement || (key === "forecast_days" ? "days" : "px");
+      const factor = hours ? 60 : 1;
+      box.innerHTML = '<input type="range"><input type="number"><small></small>';
+      const [slider, number, suffix] = box.children;
+      suffix.textContent = unit;
+      for (const input of [slider, number]) {
+        input.min = age ? (hours ? (input === slider ? 0.25 : 1/60) : 1) : spec.min;
+        input.max = spec.max / factor;
+        input.step = hours ? (input === slider ? 0.25 : "any") : spec.step;
+        input.value = +(value / factor).toFixed(4);
+        input.setAttribute("aria-label", title + " in " + unit);
+      }
+      const update = raw => this.edit(key, hours ? Math.round(raw * 60) : raw, true);
+      slider.oninput = () => {
+        const n = hours ? Math.max(1/60,Math.round(+slider.value * 4)/4) : +slider.value;
+        number.value = +n.toFixed(4);
+        update(n);
+      };
+      number.oninput = () => {
+        if (number.value && number.validity.valid) {
+          slider.value = number.value;
+          update(+number.value);
+        }
+      };
+      number.onblur = () => {
+        if (!number.value || !number.validity.valid) this.$("message").textContent = "Outside range. Previous value restored.";
+        number.value = +(this.values[key] / factor).toFixed(4);
+      };
+      number.onkeydown = e => { if (e.key === "Enter") number.blur(); };
+      if (age) {
+        const toggle = document.createElement("input");
+        toggle.type = "checkbox";
+        toggle.checked = !!value;
+        toggle.setAttribute("aria-label","Enable " + title + " age limit");
+        toggle.onchange = () => {
+          if (!toggle.checked) this.ages[key] = this.values[key];
+          this.edit(key, toggle.checked ? this.ages[key] || d : 0);
+        };
+        head.append(toggle);
+        box.hidden = !value;
+      }
+    } else if (s.color_rgb) {
+      box.innerHTML = '<input type="color"><input class="hex" type="text" maxlength="7">';
+      const [swatch, code] = box.children;
+      swatch.value = hex(value);
+      code.value = hex(value);
+      code.setAttribute("aria-label",title + " hex color");
+      const setColor = str => this.edit(key, str.slice(-6).match(/../g).map(n => parseInt(n,16)), true);
+      swatch.oninput = () => { code.value = swatch.value.toUpperCase(); setColor(code.value); };
+      code.oninput = () => {
+        if (/^#?[\da-f]{6}$/i.test(code.value)) {
+          swatch.value = "#" + code.value.slice(-6);
+          setColor(code.value);
+        }
+      };
+      code.onblur = () => { code.value = hex(this.values[key]); };
+    } else if (s.boolean) {
+      box.innerHTML = '<input type="checkbox">';
+      box.firstChild.checked = value;
+      box.firstChild.onchange = e => this.edit(key, e.target.checked);
+      head.append(box);
+    } else if (s.entity) {
+      this.entity(box,key,f,title);
+    } else if (s.select) {
+      const select = document.createElement("select");
+      for (const opt of s.select.options) select.add(new Option(opt.label, opt.value));
+      select.value = value;
+      select.onchange = () => this.edit(key, select.value);
+      box.append(select);
+    } else {
+      const input = document.createElement("input");
+      input.className = "wide";
+      input.value = value;
+      input.placeholder = "/dashboard-home/weather";
+      input.oninput = () => this.edit(key, input.value, true);
+      box.append(input);
+    }
+    box.firstChild.id = "input-" + key;
+    if (native) head.hidden = !value;
+    return row;
+  }
+  refresh() {
+    const v = this.values;
+    const changed = k => !equal(v[k],defaults[k]) || (k in this.config && !equal(this.config[k],defaults[k]));
+    this.$("undo").disabled = !this.history.length;
+    for (const g of groups.filter(g => g.tab === this.tab)) {
+      this.$("sum-"+g.id).textContent = summary(g,v);
+      this.$("reset-"+g.id).disabled = !g.list.some(changed);
+      for (const k of g.list) {
+        const row = this.$("row-"+k);
+        row.hidden = !visibleField(k,v);
+        row.querySelector(".reset").hidden = !changed(k);
+      }
+    }
+    if (this.tab === "Appearance") {
+      const { vars, warnings } = appearance(v);
+      this.$("note").textContent = warnings.join(" ");
+      this.$("all").disabled = !styleKeys.some(changed) && !this.config.default_styles?.length;
+      for (const kind of ["now","forecast"]) {
+        const sample = this.$("sample-"+kind);
+        sample.style.background = vars[kind+"-bg"];
+        sample.style.color = vars[kind+"-primary"];
+      }
+    }
+  }
+  render() {
+    const active = this.shadowRoot.activeElement?.id;
+    this.ready = true;
+    this.pickers = [];
+    this.shadowRoot.innerHTML = `<style>${EDITOR_CSS}</style>
+      <nav aria-label="Weather Tiles settings"></nav>
+      <div class="tools"><small id="message" role="status">Weather Tiles · ${WeatherTilesCard.version}</small><button type="button" id="undo">↶ Undo</button></div>
+      <small id="note" class="note"></small><div id="panels"></div>`;
+    this.$("undo").onclick = () => this.undo();
+    for (const tab of ["Weather","Appearance","Behavior"]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = tab;
+      button.id = "tab-" + tab;
+      button.setAttribute("aria-pressed", String(tab === this.tab));
+      button.onclick = () => { this.tab = tab; this.render(); };
+      this.shadowRoot.querySelector("nav").append(button);
+    }
+    for (const g of groups.filter(g => g.tab === this.tab)) {
+      const panel = document.createElement("details");
+      panel.open = this.open.has(g.id);
+      panel.ontoggle = () => {
+        if (panel.isConnected) panel.open ? this.open.add(g.id) : this.open.delete(g.id);
+      };
+      panel.innerHTML = `<summary><span class="glyph" aria-hidden="true">${g.glyph}</span><span>${g.title}<small id="sum-${g.id}"></small></span></summary><div class="body"></div>`;
+      const body = panel.lastElementChild;
+      if (hints[g.id]) body.append(Object.assign(document.createElement("p"), {textContent:hints[g.id]}));
+      for (const k of g.list) {
+        body.append(this.field(k));
+        if (k === "text_mode") body.insertAdjacentHTML("beforeend",
+          '<div class="pair"><span id="sample-now">NOW 42°</span><span id="sample-forecast">TODAY 48°</span></div>');
+      }
+      const end = document.createElement("div");
+      end.className = "end";
+      end.innerHTML = `<button type="button" id="reset-${g.id}">↶ Reset section</button>`;
+      end.firstChild.onclick = () => this.reset(g.list,g.title);
+      body.append(end);
+      this.$("panels").append(panel);
+    }
+    if (this.tab === "Appearance") {
+      this.$("panels").insertAdjacentHTML("beforeend",
+        '<button type="button" id="all">↶ Restore original appearance</button><small>Keeps your layout, data sources and behavior settings.</small>');
+      this.$("all").onclick = () => this.reset(styleKeys,"Appearance");
+    }
+    this.refresh();
+    if (active) this.$(active)?.focus({preventScroll:true});
+  }
+}
+
 if (globalThis.customElements && globalThis.window) {
+  if (!customElements.get(CARD_TYPE + "-editor")) customElements.define(CARD_TYPE + "-editor", WeatherEditor);
   if (!customElements.get(CARD_TYPE)) customElements.define(CARD_TYPE, WeatherTilesCard);
   window.customCards = window.customCards || [];
   if (!window.customCards.some((card) => card.type === CARD_TYPE)) {
