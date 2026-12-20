@@ -94,7 +94,7 @@ test("registers the exact download in the card picker and provides a normal edit
   for (const name of ["observed_low_entity", "rain_today_entity",
     "utc_midnight_is_date", "now_path", "today_path", "forecast_path"]) assert.ok(byName[name]);
   assert.equal(byName.tile_height.visible.value, "custom");
-  assert.equal(byName.adjust_low.default, false);
+  assert.equal(byName.adjust_low.default, true);
   assert.equal(byName.adjust_high.default, true);
 });
 
@@ -204,10 +204,10 @@ test("omits absent observations, never shows partial separators and keeps zeros"
   assert.doesNotMatch(card._rows.children[0].children[1].innerHTML, /—|help-circle/);
   card.setConfig({ ...config, observed_low_entity: "sensor.low" });
   await wait();
-  assert.match(html(), /↓ 0°/);
+  assert.match(html(), /Low 0°/);
   card.setConfig({ ...config, observed_high_entity: "sensor.high" });
   await wait();
-  assert.match(html(), /↑ 60°/);
+  assert.match(html(), /High 60°/);
   card.setConfig({ ...config, observed_low_entity: "sensor.low", observed_high_entity: "sensor.high" });
   await wait();
   assert.match(html(), /60°.*wx-slash.*0°/);
@@ -299,7 +299,7 @@ test("v0.1.1 flat configuration keeps its observations, links and forecast sourc
   assert.match(tiles[0].innerHTML, /1.5 mm/);
   assert.match(tiles[0].innerHTML, /60°.*26°/);
   assert.match(tiles[1].innerHTML, /wx-main">60°/);
-  assert.match(tiles[1].innerHTML, /32°/);
+  assert.match(tiles[1].innerHTML, /26°/);
   assert.match(tiles[2].innerHTML, /wx-main">44°/);
   assert.equal(card._minimumWidth, 80);
   assert.equal(card._tileHeight, 120);
@@ -349,7 +349,7 @@ test("sensor-only setup subscribes to nothing, updates and clears cleanly",async
   card.hass=hass;
   await wait();
   assert.equal(card._lastTileCount,1);
-  assert.match(card._rows.children[0].children[0].innerHTML,/↑ 60°/);
+  assert.match(card._rows.children[0].children[0].innerHTML,/High 60°/);
 });
 
 test("unavailable weather preserves its subscription and retained data through sensor recovery",async(t)=>{
@@ -455,4 +455,32 @@ test("NOW only skips forecasts, then releases a live feed when returning to zero
   assert.equal(released,1);
   assert.equal(card._lastTileCount,1);
   assert.ok(card._status.hidden);
+});
+
+test("provider text is escaped and the footer and diagnostic details stay off a stripped-down tile",async t=>{
+ const h=createHA();
+ const w=h.states["weather.primary"];
+ h.states["weather.primary"]={...w,attributes:{...w.attributes,wind_speed:9,station_note:'<img src=x onerror="bad()">'}};
+ const card=mounted(t,{entity:"weather.primary",forecast_days:0,temperature_entity:"sensor.gone",now_elements:["temperature","attr:station_note"]},h);
+ await wait();
+ const markup=card._rows.children[0].children[0].innerHTML;
+ assert.match(markup,/&lt;img/);
+ assert.doesNotMatch(markup,/<img|sensor.gone|wx-wind|wx-sky/);
+ assert.match(markup,/wx-main">43°/);
+});
+test("a single forecast temperature is visually unlabeled and has an accessible description",async t=>{
+ const hass=createHA();
+ hass.states["sensor.daily"]={state:"ok",attributes:{daily:[{date:date(),temperature:65,templow:31}]}};
+ const cfg={forecast_entity:"sensor.daily",show_current:false,forecast_days:1};
+ const card=mounted(t,{...cfg,forecast_elements:["high"]},hass);
+ await wait();
+ const markup=()=>card._rows.children[0].children[0].innerHTML;
+ assert.match(markup(),/wx-main">65°</);
+ assert.doesNotMatch(markup(),/High |Hi |Low /);
+ assert.match(card._rows.children[0].children[0].attributes.get("aria-label"),/High 65/);
+ card.setConfig({...cfg,forecast_elements:["low"]});
+ await wait();
+ assert.match(markup(),/wx-sub"[^>]*>31°</);
+ assert.doesNotMatch(markup(),/High |Hi |Low /);
+ assert.match(card._rows.children[0].children[0].attributes.get("aria-label"),/Low 31/);
 });

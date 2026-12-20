@@ -102,7 +102,7 @@ test("native form forwards a sensor change and clearing the selection removes it
   registered.set("ha-form",Element);
   const e=editor();
   const setTemp=id=>e.$("input-temperature_entity").dispatchEvent(new CustomEvent("value-changed",{detail:{value:{temperature_entity:id}}}));
-  setTemp("sensor.porch");assert.equal(e.config.temperature_entity,"sensor.porch");
+  setTemp("sensor.station_temperature");assert.equal(e.config.temperature_entity,"sensor.station_temperature");
   setTemp(undefined);assert.equal(e.config.temperature_entity,undefined);
 });
 
@@ -124,4 +124,77 @@ test("choosing zero days enables NOW and hiding NOW restores forecasts",()=>{
   e.edit("show_current",false);
   assert.equal(e.values.forecast_days,7);
   assert.equal(e.values.show_current,false);
+});
+
+test("presets preserve source, visibility, theme and spacing, and undo restores styling",()=>{
+ const e=editor({now_color:[22,55,77],temperature_entity:"sensor.station_temperature",now_elements:["temperature"],column_gap:15,follow_theme:true});
+ const original=structuredClone(e.config);
+ e.$("tab-Appearance").onclick();
+ assert.ok(e.$("follow").checked);
+ assert.equal(e.$("preset-native"),undefined);
+ e.$("preset-gold").onclick();
+ assert.equal(e.config.now_color,undefined);
+ assert.deepEqual(e.config.now_elements,["temperature"]);
+ assert.equal(e.config.temperature_entity,"sensor.station_temperature");
+ assert.equal(e.config.column_gap,15);
+ assert.equal(e.config.follow_theme,true);
+ e.$("undo").onclick();
+ assert.deepEqual(e.config,original);
+ e.selectPreset("station");
+ assert.deepEqual(e.config.now_elements,["temperature","apparent_temperature","humidity","dew_point","uv_index"]);
+ e.undo();
+ assert.deepEqual(e.config,original);
+});
+test("separate element lists and master wind switch keep prior choices",()=>{
+ const e=editor({adjust_low:false});
+ e.$("tab-Elements").onclick();
+ const toggle=(key,val)=>{const el=e.$("field-"+key);el.checked=val;el.onchange()};
+ toggle("wind",false);
+ assert.equal(e.$("field-wind_gust").disabled,true);
+ toggle("wind",true);
+ assert.ok(e.$("field-wind_gust").checked);
+ toggle("icon",false);
+ toggle("show_time",false);
+ assert.equal(e.config.show_time,false);
+ e.$("forecast-fields").onclick();
+ assert.ok(e.$("field-icon").checked);
+ toggle("low",false);
+ assert.ok(!e.config.forecast_elements.includes("low"));
+ assert.ok(e.config.now_elements.includes("observed_low"));
+ assert.ok(!e.config.now_elements.includes("icon"));
+ assert.equal(e.config.adjust_low,false);
+});
+test("inspect daily extras only while editing forecasts and release on leaving",async()=>{
+ const e=editor();
+ let subscriptions=0,releases=0;
+ e.hass={states:{},connection:{subscribeMessage(cb){
+   subscriptions++;cb({forecast:[{snowfall:0,temperature:2,other:{},snowfall_unit:"in"}]});
+   return ()=>{releases++};
+ }}};
+ e.$("tab-Elements").onclick();
+ assert.equal(subscriptions,0);
+ e.$("forecast-fields").onclick();
+ await new Promise(setImmediate);
+ assert.ok(e.$("field-attr:snowfall"));
+ assert.ok(!e.$("field-attr:other"));
+ assert.ok(!e.$("field-attr:snowfall_unit"));
+ e.$("tab-Weather").onclick();
+ await new Promise(setImmediate);
+ assert.deepEqual([subscriptions,releases],[1,1]);
+});
+test("gold survives opening the custom text and icon controls on both tiles",()=>{
+ const e=editor({preset:"gold"});
+ e.$("tab-Appearance").onclick();
+ e.edit("text_mode","custom");
+ for(const key of ["now_primary_color","now_icon_color","forecast_icon_color"])
+  assert.deepEqual(e.config[key],[255,215,0]);
+ assert.equal(e.$("input-forecast_icon_color").value,"#FFD700");
+});
+test("extra daily readings refresh if a sensor reports after the editor opens",()=>{
+ const e=editor({forecast_entity:"sensor.forecast"});
+ e.$("tab-Elements").onclick();
+ e.$("forecast-fields").onclick();
+ assert.ok(!e.$("field-attr:snowfall"));
+ e.hass={states:{"sensor.forecast":{attributes:{daily:[{snowfall:0}]}}}};
+ assert.ok(e.$("field-attr:snowfall"));
 });

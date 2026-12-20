@@ -1,5 +1,14 @@
 # Release notes
 
+## v0.3.2 · Choose your readings
+
+- Choose NOW and forecast readings independently. Show provider extras, collapse unused rows and label a single observed extreme High or Low on NOW. TODAY and later forecasts keep temperatures free of visible labels.
+- See the source of each current reading and fallback reasons in the editor. Sky condition controls the weather icon and optional condition text.
+- Try eight appearance presets with Undo. Signature stays the default. No background keeps icons, Gold outline colors both sets of icons, and a single switch follows the active Home Assistant theme.
+- Raise TODAY’s high and lower its low using same-day observations, even with the corresponding fields hidden.
+- **Upgrade note** Both corrections now default to on. An explicit `adjust_low: false` or `adjust_high: false` stays off. If you relied on the previous low default, check Weather → Daily observations. Existing production card type and filename stay the same.
+- The README includes fifteen rendered examples and a separate configuration reference.
+
 ## v0.3.1 · Editor and data freshness
 - Editor icons and the selected tab use light blue on dark themes and navy on light themes. Set forecast days to zero for NOW only, including with a weather provider.
 
