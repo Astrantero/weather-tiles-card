@@ -63,7 +63,8 @@ function skyFields(fields,config,format,entity,value){
 
 const CURRENT_KEYS = [...overrideKeys, "entity", "temperature_entity", "condition_entity", "wind_speed_entity",
   "wind_gust_entity", "wind_bearing_entity", "observed_high_entity", "observed_low_entity", "rain_today_entity"];
-const forecastDays = config => setting(config.forecast_days, 7, config.show_current === false ? 1 : 0, 14);
+const allPeriods=c=>c.all_days===true||(c.all_days==null&&c.forecast_days==null);
+const forecastDays = config => allPeriods(config)?Infinity:setting(config.forecast_days, 7, config.show_current === false ? 1 : 0, 14);
 const FORECAST_KEYS = ["forecast_entity", "forecast_weather_entity", "entity"];
 const WATCHED = [...CURRENT_KEYS, "observation_time_entity", "forecast_entity",
   "forecast_weather_entity"];
@@ -250,7 +251,11 @@ export function weatherTiles(hass, config, forecast, now = Date.now()) {
   const expires = staleAt(issued, config.forecast_stale_minutes, 360, 1440);
   const useHigh = config.adjust_high !== false && observedHigh !== null;
   const useLow = config.adjust_low !== false && observedLow !== null;
-  for (let i = 0; i < steps; i++) {
+  // All means all dated days from the chosen entity. Never iterate the gaps.
+  const offsets=steps===Infinity
+    ? [...new Set([...Array.from(map.keys(),key=>(Date.parse(key)-base)/DAY_MS).filter(i=>Number.isInteger(i)&&i>=0)])].sort((a,b)=>a-b)
+    : Array.from({length:steps},(_,i)=>i);
+  for (const i of offsets) {
     const date = new Date(base + i * DAY_MS);
     const key = date.toISOString().slice(0, 10);
     const row = map.get(key);

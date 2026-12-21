@@ -10,35 +10,36 @@ const TEMP_BANDS=[
 ];
 // Drop floating-point noise at an exact boundary, not fractional degrees.
 const fahrenheit=(v,u)=>Number.isFinite(v)?Number(convertTemperature(v,u,"°F").toFixed(8)):null;
-const bandFor=f=>Number.isFinite(f)?TEMP_BANDS.find(([upper])=>f<=upper):null;
+const bandFor=(f,bands=TEMP_BANDS)=>Number.isFinite(f)?bands.find(([upper])=>f<=upper):null;
 function accentValue(high,low){
   if(high==null)return low;
   if(low==null)return high;
   return Math.abs(low-65)>Math.abs(high-65)?low:high;
 }
-function temperaturePaint(lo,hi){
-  const first=bandFor(lo)[2];
+function temperaturePaint(lo,hi,bands=TEMP_BANDS){
+  const first=bandFor(lo,bands)[2];
   if(lo===hi)return first;
   const stops=[first+" 0%"];
   // Exact color changes at physical breakpoints along the low-to-high span.
-  for(let i=0;i<TEMP_BANDS.length-1;i++){
-    const [limit,,color]=TEMP_BANDS[i];
+  for(let i=0;i<bands.length-1;i++){
+    const [limit,,color]=bands[i];
     if(limit<lo||limit>=hi)continue;
     const x=((limit-lo)*100/(hi-lo)).toFixed(3)+"%";
-    stops.push(color+" "+x,TEMP_BANDS[i+1][2]+" "+x);
+    stops.push(color+" "+x,bands[i+1][2]+" "+x);
   }
   return stops.length===1?first:"linear-gradient(90deg,"+stops.join(",")+")";
 }
 function temperatureGraphics(tiles,config,unit){
-  const accents=preset(config)==="temperature";
+  const bands=studioBands(config);
+  const accents=config.studio?!!config.studio.temperature:preset(config)==="temperature";
   const location=config.range_position||"auto";
   const bars=["body","divider"].includes(location)||
-    (location==="auto"&&(accents||preset(config)==="range"));
+    (location==="auto"&&(config.studio?false:accents||preset(config)==="range"));
   const complete=[];
   for(const tile of tiles){
     const [current,high,low]=tile.temperatures.map(v=>fahrenheit(v,unit));
     delete tile.temperatures;
-    if(accents)tile.accent=bandFor(tile.current?current:accentValue(high,low))?.[2];
+    if(accents)tile.accent=bandFor(tile.current?current:accentValue(high,low),bands)?.[2];
     if(bars&&low!==null&&high!==null&&high>=low)complete.push({tile,current,low,high});
   }
   if(!complete.length)return;
@@ -47,7 +48,7 @@ function temperatureGraphics(tiles,config,unit){
   const pos=v=>Math.round((v-start)*100/span);
   for(const {tile,current,low,high} of complete){
     tile.range={left:pos(low),width:Math.max(1,pos(high)-pos(low)),
-      paint:temperaturePaint(low,high),
+      paint:temperaturePaint(low,high,bands),
       dot:current===null?null:pos(Math.max(low,Math.min(high,current)))};
   }
 }

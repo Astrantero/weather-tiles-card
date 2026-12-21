@@ -9,7 +9,7 @@ class WeatherEditor extends ELEMENT {
     this.open = new Set(["general","age"]);
     this.kind="now";
     this.page="body";
-    this.history = [];
+    this.history = [];this.future=[];
     this.ages = {};
     this.pickers = [];
     this.$ = id => this.shadowRoot.getElementById(id);
@@ -32,6 +32,8 @@ class WeatherEditor extends ELEMENT {
       else this.removeAttribute?.("data-theme");
     }
     for (const picker of this.pickers) picker.hass = value;
+    if(this.tab==="Appearance"&&this.ready&&this.oldMode!==theme)studioPreview(this);
+    this.oldMode=theme;
     if (this.config && (switched||!this.ready) && value) this.render();
     else if(this.ready&&value&&this.tab==="Weather"){
       if(!value.states)return;
@@ -45,7 +47,7 @@ class WeatherEditor extends ELEMENT {
   setConfig(config) {
     if (equal(config, this.config)) return;
     if (this.config) {
-      this.history = [];
+      this.history = [];this.future=[];
       this.last = "";
       this.ages = {};
     }
@@ -76,7 +78,11 @@ class WeatherEditor extends ELEMENT {
       if (value == null || value === "" || equal(value, PRESETS[preset(next)][name] ?? defaults[name])) delete next[name];
       else next[name] = value;
     }
-    if (equal(this.config, next)) return;
+
+    if(patch.forecast_days===7||patch.all_days===false&&next.forecast_days==null)next.forecast_days=7;
+    if(patch.forecast_days===7&&patch.all_days!==true&&this.config.all_days!==true)next.all_days=false;
+    if(equal(this.config,next))return;
+    this.future=[];
     if (!key || key !== this.last || Date.now() - this.time > 1200) {
       this.history.push(this.config);
       if (this.history.length > 40) this.history.shift();
@@ -93,19 +99,20 @@ class WeatherEditor extends ELEMENT {
   undo() {
     if (!this.history.length) return;
     this.last = "";
-    this.config = this.history.pop();
+    this.future.push(this.config);this.config = this.history.pop();
     this.values = editorValues(this.config);
     this.emit();
     this.render();
   }
   edit(key, value, continuous = false) {
     const patch = { [key]:value };
+    if(key==="forecast_days")patch.all_days=false;
     const v = this.values;
     if (key === "forecast_days" && value === 0 && !v.show_current) {
       patch.show_current = true;
       this.$("row-show_current").querySelector("input").checked = true;
     }
-    if (key === "show_current" && !value && !v.forecast_days) patch.forecast_days = defaults.forecast_days;
+    if (key === "show_current" && !value && !v.forecast_days&&!v.all_days) patch.forecast_days = defaults.forecast_days;
     const vars = appearance(this.config).vars;
     const rgb = name => (vars[name].match(/\d+/g)||[]).slice(0,3).map(Number);
     if (key === "text_mode" && value === "custom" &&
@@ -175,7 +182,7 @@ class WeatherEditor extends ELEMENT {
       key.endsWith("_stale_minutes") ? duration(d,this.t) : d === "" ? this.t("editor.empty") : String(d);
     reset.title = this.t("action.restore",{value:defaultLabel});
     reset.setAttribute("aria-label", this.t("action.resetField",{name:title,value:defaultLabel}));
-    reset.onclick = () => this.reset([key],title);
+    reset.onclick = () => key==="forecast_days"?this.edit(key,7):this.reset([key],title);
     if (s.number) {
       const age = key.endsWith("_stale_minutes");
       const hours = key === "forecast_stale_minutes";
@@ -265,15 +272,16 @@ class WeatherEditor extends ELEMENT {
     const v = this.values;
     const changed = k => styleKeys.includes(k)?k in this.config:!equal(v[k],defaults[k]);
     this.$("undo").disabled = !this.history.length;
+    this.$("redo").disabled=!this.future.length;
     for (const g of groups.filter(g => g.tab === this.tab)) {
       this.$("sum-"+g.id).textContent = summary(g,v,this.t);
       const hiddenSurface=v.follow_theme===true||preset(v)==="clear";
       const group=this.$("sum-"+g.id).closest?.("details");
       if(group)group.hidden=hiddenSurface&&["bg","edges"].includes(g.id);
-      this.$("reset-"+g.id).disabled = !g.list.some(changed);
+      this.$("reset-"+g.id).disabled = !g.list.some(changed)&&!(g.id==="general"&&!allPeriods(this.config));
       for (const k of g.list) {
         const row = this.$("row-"+k);
-        row.hidden = !visibleField(k,v) || (k==="border_color"&&preset(v)==="temperature") ||
+        row.hidden = (k==="forecast_days"&&allPeriods(this.config))|| (this.config.studio&&k.endsWith("_icon_color")) || !visibleField(k,v) || (k==="border_color"&&preset(v)==="temperature") ||
           (v.follow_theme===true||preset(v)==="clear") &&
           (k.includes("color")||k.startsWith("gradient")||["text_mode","footer_mode","border_width","background_opacity","shadow_strength","divider_width","divider_opacity"].includes(k));
         row.querySelector(".reset").hidden = !changed(k);
@@ -282,12 +290,13 @@ class WeatherEditor extends ELEMENT {
     if (this.tab === "Appearance") {
       const { vars, warnings } = appearance(this.config,this.t);
       this.$("note").textContent = warnings.join(" ");
-      this.$("all").disabled = !this.config.range_position && !this.config.preset && !this.config.follow_theme && !styleKeys.some(changed) && !this.config.default_styles?.length;
+      this.$("all").disabled = !this.config.studio&&!this.config.range_position && !this.config.preset && !this.config.follow_theme && !styleKeys.some(changed) && !this.config.default_styles?.length;
       for (const kind of ["now","forecast"]) {
         const sample = this.$("sample-"+kind);
         sample.style.background = vars[kind+"-bg"];
         sample.style.color = vars[kind+"-primary"];
       }
+      studioPreview(this);
     }
   }
   disconnectedCallback(){
@@ -349,7 +358,7 @@ class WeatherEditor extends ELEMENT {
     this.change(patch,"",this.t("action.applied",{preset:this.t("preset."+key)}));
   }
   appearancePanel(){
-    const pane=this.$("panels");
+    const pane=this.$("legacy-inner");
     pane.innerHTML=`      <div class="head">${html(this.t("editor.presets"))}</div>
       <small>${html(this.t("editor.presetHelp"))}</small>
       <div class="presets" id="presets"></div>
@@ -432,10 +441,12 @@ class WeatherEditor extends ELEMENT {
     return {id:"",byDay:new Map(),extras};
   }
   weatherPanel(){
-    const pane=this.$("panels"),t=this.t,c=this.config,kind=this.kind,now=kind==="now",states=this._hass.states;
+    const pane=this.$("entity-panel")||this.$("panels"),t=this.t,c=this.config,kind=this.kind,now=kind==="now",states=this._hass.states;
     const chosen=fieldsFor(c,kind),field=kind+"_elements",clock=now?"show_time":"show_dates";
     const footer=footerFor(c,kind),preview=now?null:this.previewFeed();
-    const day=this.day=Math.min(this.day||0,Math.max(0,forecastDays(c)-1));
+    const offsets=!now&&allPeriods(c)?[...preview.byDay.keys()].sort((a,b)=>a-b):[];
+    if(!offsets.length)offsets.push(0);
+    const day=this.day=!now&&allPeriods(c)?(offsets.includes(this.day)?this.day:offsets[0]):Math.min(this.day||0,Math.max(0,forecastDays(c)-1));
     const raw=now?states[c.entity]:preview.byDay.get(day);
     const provider=now?c.entity:preview.id;
     const {current,format,units}=weatherTiles(this._hass,c,null);
@@ -451,25 +462,11 @@ class WeatherEditor extends ELEMENT {
     const custom=customItems(c,kind),customKey=customList(kind);
     const title=k=>k===clock?t(now?"editor.clock":"editor.date"):nameFor(c,kind,k,k.startsWith("attr:")?weatherLabel(k.slice(5)):t("reading."+k));
     const root=document.createElement("div");root.id="readings";pane.append(root);
-    root.innerHTML=`<div class="entity-heading">${html(t("edit.entities"))}</div>
-      <small>${html(t("edit.pick"))}</small>
-      <div class="choose scope" role="group" aria-label="${html(t("edit.entities"))}">
-      <button type="button" id="now-fields">${html(t.header("now"))}</button><button type="button" id="forecast-fields">${html(t("editor.forecasts"))}</button></div>
-      <div class="choose view" role="group" aria-label="${html(t("edit.view"))}"><button type="button" id="body-page">${html(t("foot.body"))}</button><button type="button" id="footer-page">${html(t("foot.choices"))}</button></div>
-      <div class="entity-status" role="status">${html(now?t.header("now"):t("editor.forecasts"))} · ${html(t(menu?"foot.choices":"foot.body"))}</div>
-      <button type="button" id="overview">${html(t(this.overview?"wx.edit":"wx.sources"))}</button>`;
-    for(const type of ["now","forecast"]){
-      const b=this.$(type+"-fields");b.setAttribute("aria-pressed",String(type===kind));
-      b.onclick=()=>{this.kind=type;this.expanded="";this.render()};
-    }
-    for(const page of ["footer","body"]){
-      const b=this.$(page+"-page");b.setAttribute("aria-pressed",String(page===this.page));
-      b.onclick=()=>{this.expanded="";this.page=page;this.render()};
-    }
+    root.innerHTML=`<button type="button" id="overview">${html(t(this.overview?"wx.edit":"wx.sources"))}</button>`;
     this.$("overview").onclick=()=>{this.overview=!this.overview;this.render()};
     if(!now){
       const start=Date.parse(homeCalendar(this._hass.config?.time_zone||"UTC").keyFor(Date.now()));
-      this.dropdown(root,"day",t("wx.day"),Array.from({length:Math.max(1,forecastDays(c))},(_,i)=>{
+      this.dropdown(root,"day",t("wx.day"),(allPeriods(c)?offsets:Array.from({length:Math.max(1,forecastDays(c))},(_,i)=>i)).map(i=>{
         const d=new Date(start+i*DAY_MS);return [String(i),(i?fmt.weekday(d):t.header("today"))+" "+fmt.date(d)];
       }),String(day),v=>{this.day=+v;this.render()});
     }
@@ -494,9 +491,9 @@ class WeatherEditor extends ELEMENT {
       }
       const button=document.createElement("button");button.type="button";button.id="edit-"+k;
       const expanded=!this.overview&&expandable&&this.expanded===k;
-      button.textContent=label+(footer===k?" · "+t("wx.footer"):"");
+      button.textContent=label+(menu&&footer===k?" · "+t("wx.footer"):"");
       button.disabled=this.overview||!expandable;
-      if(!button.disabled){button.setAttribute("aria-expanded",String(expanded));button.onclick=()=>{this.expanded=expanded?"":k;this.render()} }
+      if(!button.disabled){button.setAttribute("data-action",expanded?"Done":t("wx.edit"));button.setAttribute("aria-expanded",String(expanded));button.onclick=()=>{this.expanded=expanded?"":k;this.render()} }
       line.append(button);
       note(box,info||t("source.noReading"));
       return expanded?box:null;
@@ -631,15 +628,44 @@ class WeatherEditor extends ELEMENT {
     }
   }
 
+  entitySections(parent,kind){
+    for(const page of ["body","footer"]){
+      const d=studioNode(parent,"details",null,"entity-group");
+      const title=studioNode(d,"summary",this.t(page==="body"?"foot.body":"foot.choices"));
+      title.id=kind+"-"+page;
+      const selected=this.kind===kind&&this.page===page;
+      d.open=selected&&!!this.sectionOpen;
+      if(selected)studioNode(d,"div",null,"body").id="entity-panel";
+      title.onclick=event=>{
+        event?.preventDefault();
+        this.sectionOpen=!d.open;
+        this.kind=kind;this.page=page;this.overview=false;this.expanded="";
+        this.open.add(kind);
+        this.render();
+      };
+    }
+  }
   render() {
     const active = this.shadowRoot.activeElement?.id;
+    // Preserve scroll through shadow boundaries when replacing editor controls.
+    const scroll=[];
+    for(let el=this;el;el=el.parentElement||el.getRootNode?.()?.host){
+      if(el.scrollTop)scroll.push([el,el.scrollTop]);
+    }
+    const doc=this.ownerDocument?.scrollingElement;
+    if(doc?.scrollTop)scroll.push([doc,doc.scrollTop]);
     this.ready = true;
     this.pickers = [];
-    this.shadowRoot.innerHTML = `<style>${EDITOR_CSS}</style>
+    this.shadowRoot.innerHTML = `<style>${EDITOR_CSS} ${studioCss}</style>
       <nav aria-label="${html(this.t("aria.editor"))}"></nav>
-      <div class="tools"><small id="message" role="status">Weather Tiles · ${WeatherTilesCard.version}</small><button type="button" id="undo">${html(this.t("action.undo"))}</button></div>
+      <div class="tools"><small id="message" role="status">Weather Tiles · ${WeatherTilesCard.version}</small><button type="button" id="redo">Redo</button><button type="button" id="undo">${html(this.t("action.undo"))}</button></div>
       <small id="note" class="note"></small><div id="panels"></div>`;
     this.$("undo").onclick = () => this.undo();
+    this.$("redo").onclick=()=>{
+      if(!this.future.length)return;
+      this.history.push(this.config);this.config=this.future.pop();this.last="";
+      this.values=editorValues(this.config);this.emit();this.render();
+    };
     for (const tab of ["Weather","Appearance","Behavior"]) {
       const button = document.createElement("button");
       button.type = "button";
@@ -651,16 +677,25 @@ class WeatherEditor extends ELEMENT {
     }
     this.watchExtras();
     if(this.tab==="Appearance"){
+      const pane=this.$("panels");
+      if(!this.config.studio&&this.studioPage==="custom")this.studioPage="";
+      studioPanel(this,pane);
+      const legacy=studioNode(pane,"details");legacy.id="legacy";
+      legacy.hidden=!!this.config.studio;
+      studioNode(legacy,"summary","Previous appearance controls · 0.4.1");
+      studioNode(legacy,"div").id="legacy-inner";
       this.appearancePanel();
       const group=document.createElement("div");group.className="range-options";
-      this.$("panels").append(group);
+      this.$("legacy").append(group);
       this.dropdown(group,"range-position",this.t("wx.position"),
         ["auto","body","divider","wind","off"].map(v=>[v,this.t(v==="wind"?"wx.windRange":"wx."+v)]),
         this.config.range_position||"auto",v=>this.change({range_position:v==="auto"?null:v}));
       const hint=document.createElement("small");
       hint.textContent=this.t("edit.range");group.append(hint);
     }
-    for (const g of groups.filter(g => g.tab === this.tab)) {
+    const sections=groups.filter(g=>g.tab===this.tab);
+    if(this.tab==="Weather")sections.sort((a,b)=>["general","forecast","daily"].indexOf(a.id)-["general","forecast","daily"].indexOf(b.id));
+    for(const g of sections){
       const panel = document.createElement("details");
       panel.open = this.open.has(g.id);
       panel.ontoggle = () => {
@@ -670,6 +705,18 @@ class WeatherEditor extends ELEMENT {
       const body = panel.lastElementChild;
       if (knows("hint."+g.id)) body.append(Object.assign(document.createElement("p"), {textContent:this.t("hint."+g.id)}));
       for (const k of g.list) {
+        if(this.studioPage==="type"&&this.tab==="Appearance"&&["heading_size","stamp_size","temperature_size","secondary_size","precip_size","wind_size"].includes(k))continue;
+        if(k==="corner_radius"){
+          const shape=this.$("sum-layout")?.closest?.("details")?.querySelector(".body");
+          if(shape){shape.append(this.field(k));continue}
+        }
+        if(k==="forecast_days"){
+          this.dropdown(body,"periods","Forecast periods",[["all","All available"],["custom","Custom"]],allPeriods(this.config)?"all":"custom",val=>{
+            const patch={all_days:val==="all"};
+            if(val==="custom"&&(!this.values.show_current&&!this.values.forecast_days||this.config.forecast_days==null))patch.forecast_days=7;
+            this.change(patch);
+          });
+        }
         body.append(this.field(k));
         if (k === "text_mode") body.insertAdjacentHTML("beforeend",
           `<div class="pair"><span id="sample-now">${html(this.t.header("now"))} 42°</span><span id="sample-forecast">${html(this.t.header("today"))} 48°</span></div>`);
@@ -677,17 +724,30 @@ class WeatherEditor extends ELEMENT {
       const end = document.createElement("div");
       end.className = "end";
       end.innerHTML = `<button type="button" id="reset-${g.id}">${html(this.t("action.resetSection"))}</button>`;
-      end.firstChild.onclick = () => this.reset(g.list,this.t("section."+g.id));
+      end.firstChild.onclick = () => this.reset(g.id==="general"?[...g.list,"all_days"]:g.list,this.t("section."+g.id));
       body.append(end);
-      this.$("panels").append(panel);
+      if(g.id==="general"){
+        this.$("panels").append(panel);
+        const current=studioNode(this.$("panels"),"details");
+        current.open=this.open.has("now");
+        current.ontoggle=()=>{if(current.isConnected)current.open?this.open.add("now"):this.open.delete("now")};
+        current.innerHTML='<summary><span class="glyph" aria-hidden="true">☀</span><span>Current Conditions (NOW) Entities</span></summary><div class="body"></div>';
+        this.entitySections(current.lastElementChild,"now");
+      }else if(g.id==="forecast"){
+        this.$("panels").append(panel);
+        this.entitySections(body,"forecast");
+      }else if(g.tab==="Appearance"&&!["layout","icon"].includes(g.id)){
+        this.$("legacy").append(panel);
+      }else this.$("panels").append(panel);
     }
     if (this.tab === "Appearance") {
       this.$("panels").insertAdjacentHTML("beforeend",
         `<button type="button" id="all">${html(this.t("action.resetAll"))}</button><small>${html(this.t("editor.resetHelp"))}</small>`);
-      this.$("all").onclick = () => this.reset([...styleKeys,"follow_theme","preset","range_position"],this.t("tab.Appearance"));
+      this.$("all").onclick = () => this.reset([...styleKeys,"follow_theme","preset","range_position","studio"],this.t("tab.Appearance"));
     }
     if(this.tab==="Weather")this.weatherPanel();
     this.refresh();
-    if (active) this.$(active)?.focus({preventScroll:true});
+    if(active)this.$(active)?.focus({preventScroll:true});
+    for(const [el,top] of scroll)el.scrollTop=top;
   }
 }

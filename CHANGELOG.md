@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.5.0 · Weather and Appearance editors
+
+- Edit primary and footer entities in collapsible NOW and Forecast sections. Preserve the scroll position while editing.
+- Choose a fixed count or all available forecast days.
+- Collapse shared rows and select one of four theme tiles.
+- Keep the installed card separate using the DEV resource.
+
 ## v0.4.1 · Temperature Accents and simpler setup
 
 - Choose Temperature Accents for a temperature-colored outline and range bar. Compare the full daily span even with hidden temperature labels.

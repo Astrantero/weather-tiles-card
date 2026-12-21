@@ -1,163 +1,57 @@
-# Weather Tiles Card by Astrantero
+# Weather Tiles Card by Astrantero · v0.5.0
 
-**A customizable weather dashboard for Home Assistant, from one live observation to a two-week outlook.**
+Build a Home Assistant dashboard from your weather station, a weather entity or both. Select which values appear, set a different footer for forecasts and tune the colors for light and dark themes.
 
-![NOW and seven forecast days on one row with dimensional icons, temperature, rain and wind](preview.png)
+![Weather Tiles Card](preview.png)
 
-Use a weather entity, your own station sensors, or both. Get the temperature from your backyard, wind from your rooftop and the daily forecast from your favorite provider. **Each sensor overrides just its own reading.** If it goes offline, the provider can fill the gap.
+## Production module
 
-- **See what matters today.** Tap a footer to compare wind, humidity, UV or another reading across the week without adding more rows.
-- **Make it fit.** Show NOW alone, forecasts alone, or both. Tiles wrap into balanced rows as your screen changes.
-- **Make it yours.** Start with nine presets or your dashboard theme. Fine-tune colors, type, spacing, motion and individual readings in the visual editor. No YAML required for everyday setup.
-
-[Quick start](#quick-start) · [See layouts](#what-would-you-put-on-your-dashboard) · [Explore presets](#make-it-look-at-home) · [Configuration guide](CONFIGURATION.md)
-
-## Quick start
-
-1. In **Marketplace**, search for **Weather Tiles Card**. If it’s missing, open **⋮ → Custom repositories**, add `https://github.com/Astrantero/weather-tiles-card` as a **Dashboard** repository and search again.
-2. Download the card, reload Home Assistant and choose **Edit dashboard → Add card → Weather Tiles Card**.
-3. In **Weather → General**, select a weather entity with daily forecasts. Save to see your first tiles.
-
-**Have a weather station?** Open **Weather → Entities → NOW → Tile choices**, expand **Temperature** and choose your outdoor sensor. For wind, open **Footer choices → Wind**. For a station-only dashboard, clear the weather provider and set forecast days to zero.
-
-[Manual installation](#installation-options) · [Upgrading from an earlier release](CHANGELOG.md)
-
-## Spot the cold morning or the hot afternoon
-
-![Temperature Accents showing the change from freezing mornings to hot afternoons](images/temperature.png)
-
-**Temperature Accents** outlines NOW by the current reading. Each forecast highlights whichever extreme is farther from 65°F (about 18°C). The bar shows the whole daily range on one shared scale. In this example, Wednesday’s 84° high is farther from 65° than its 49° low, so the outline turns orange.
-
-Prefer your existing look? Choose **Appearance → Range graphic** to add just the bar to any preset. [See the temperature scale](CONFIGURATION.md#temperature-accents).
-
-## See the weather move
-
-![Dynamic icon preview with drifting clouds, falling rain, lightning, snow, wind and a crescent moon](images/motion.gif)
-
-Clouds drift across the sun, snow falls in layers and lightning lights up a storm. **Dynamic** brings the scene to life. **Subtle** keeps motion gentle for an always-on display. **Static** keeps the same depth and lighting in a still image.
-
-Dimensional icons adapt to each tile’s background, even when NOW is light and the forecast is dark. They respect your device’s reduced-motion setting.
-
-## Change the question without changing the layout
-
-Planning a ride? Compare wind and gusts across the week. Checking the garden? Tap the same footer and switch to precipitation amount. The tiles stay the same height.
-
-<img src="images/picker.png" width="355" alt="TODAY footer picker with live values and the tiles each selection will change">
-
-A forecast choice updates **every forecast day**. A reading available on both sides, such as humidity, updates **NOW and the forecasts** together. The picker tells you which tiles will change. Reload to return to your defaults.
-
-In **Weather → Entities → NOW or Forecasts**, use **Footer choices** to decide what appears in the picker. Open any row to edit the source, even when unchecked. Use **Tile choices** to choose what stays visible above the footer.
-
-<img src="images/entities.png" width="410" alt="Forecasts and Footer choices selected in the Entities section">
-
-## What would you put on your dashboard?
-
-In **Weather**, choose **NOW** and **Forecasts** separately. Show humidity and wind right now, then use the forecast tiles for temperatures and rain chances. Matching readings line up across each row, even when a measurement is missing.
-
-| One tile beside your thermostat | Three days by the front door |
-| --- | --- |
-| <img src="images/now.png" width="172" alt="One NOW tile showing temperature, rain and wind"> | <img src="images/three.png" width="540" alt="NOW beside three daily forecasts"> |
-| Set forecast days to **0**. | Keep **Show NOW** on and choose **3** days. |
-
-**A week on your phone.** The eight tiles shown at the top wrap into balanced rows as the available width changes. No separate mobile configuration needed.
-
-<img src="images/mobile.png" width="428" alt="The eight tiles arranged in two rows of four">
-
-**Five days at the campsite.** Choose a weather entity for your destination, switch off **Show NOW** and keep just the forecast. [Copy this setup](CONFIGURATION.md#a-five-day-forecast-for-a-campsite)
-
-<img src="images/five.png" width="660" alt="Five daily forecasts with icons, precipitation chances, highs and lows on a transparent background">
-
-<details>
-<summary><strong>Compare two more layouts for a bike ride and the garden</strong></summary>
-
-**Pick a day to ride.** Keep daytime highs, wind and rain chances together. Tuesday looks warmer, but Monday has lighter wind. [Ride setup](CONFIGURATION.md#plan-a-ride)
-
-<img src="images/ride.png" width="702" alt="Current conditions and four daily highs with wind and rain chances">
-
-**Decide whether to water.** See how much rain your gauge collected alongside the chance and amount of rain ahead. Keep overnight lows visible during frost season. [Garden setup](CONFIGURATION.md#watch-the-garden)
-
-<img src="images/garden.png" width="702" alt="Station rainfall and dew point beside forecast lows and precipitation amounts">
-
-</details>
-
-## Make it look at home
-
-**One preset, three dashboards.** Start with Daily Temperature Range. For a kitchen display, keep just the temperatures and sky. For a weather station, switch the footer to local humidity. For a hallway tablet, borrow your dashboard colors and put the temperature range just above the footer.
-
-<img src="images/variations.png" width="660" alt="The same Daily Temperature Range preset with a compact layout, station readings and theme colors">
-
-Choose the footer separately for NOW and forecasts. Use the divider to compare daily temperatures or show the gap between sustained wind and gusts. Wind, humidity and dew point are a few options. Change the name of an extra reading or add a custom sensor such as soil temperature. Leave the label blank to use its friendly name.
-
-Start with **nine presets** or follow your Home Assistant theme. Try a transparent background over your dashboard, add a gold outline or compare daily temperature ranges. **Undo** takes you back to your previous look.
-
-![Nine appearance presets including Temperature Accents, Signature, Minimal, Gold outline, Daylight, High contrast, No background, Daily Temperature Range and Weather station](images/presets.png)
-
-Fine-tune gradients, text sizes, icon spacing, corners and tile height. Drag a slider or type an exact value. Reset one setting without losing the others.
-
-<details>
-<summary><strong>Look inside the visual editor and compare light and dark themes</strong></summary>
-
-<img src="images/controls.png" width="540" alt="Appearance editor with theme tile, preset previews and Undo">
-
-**Follow Home Assistant theme**
-
-<img src="images/theme.png" width="556" alt="The same readings on light and dark dashboard themes">
-
-**Gold outline**
-
-<img src="images/gold-dark.png" width="548" alt="Gold accents on navy forecast tiles">
-
-**No background**
-
-<img src="images/clear.png" width="548" alt="Weather icons and readings directly on a light dashboard">
-
-</details>
-
-## Put your station to work
-
-Your station reads **45°** and the weather provider reports **42°**. Select your station’s temperature sensor and NOW shows **45°**. If that sensor goes offline, NOW can fall back to **42°** while your other station readings stay in place.
-
-Open **Weather → Entities → View all sources** to see which entity supplied each current reading and why a fallback happened. These details stay in the editor.
-
-<details>
-<summary><strong>See sensor fallbacks, extra readings and daily observations</strong></summary>
-
-<img src="images/sources.png" width="465" alt="Sources showing a temperature fallback to weather.home alongside station readings">
-
-Select **Weather station** for compact styling, then choose your station’s humidity sensor and set humidity as the default footer.
-
-<img src="images/station.png" width="548" alt="Weather station styling with measured and forecast relative humidity">
-
-**Bring your own forecast.** Add a dated snow depth sensor for the garden while keeping the provider’s weather icons and temperatures. You can also supply the entire daily forecast. [See both sensor formats](CONFIGURATION.md#custom-forecast-sensors).
-
-<img src="images/custom.png" width="710" alt="Current humidity beside daily snow depth values of two, one and zero inches">
-
-Set daily high and low sensors in **Weather → Entities → NOW → Tile choices**. Under **Daily observations**, you can let your station raise TODAY’s forecast high or lower its low when the measured temperature goes beyond the forecast. Each adjustment works independently, even when NOW is hidden.
-
-Under **Behavior**, set freshness limits or make a tap on NOW open your full station dashboard.
-
-</details>
-
-## Installation options
-
-<details>
-<summary>Marketplace custom repository, manual installation and minimal YAML</summary>
-
-If the card is missing from search, open **Marketplace → ⋮ → Custom repositories**. Add `https://github.com/Astrantero/weather-tiles-card` under **Dashboard**. Search again, download and reload.
-
-For manual installation, copy [weather-tiles-card.js](https://github.com/Astrantero/weather-tiles-card/releases/latest/download/weather-tiles-card.js) into `/config/www/`. Under **Settings → Dashboards → ⋮ → Resources**, add `/local/weather-tiles-card.js?v=0.4.1` as a **JavaScript module**. Reload your browser. Use one production resource.
-
-Replace `weather.home` with your weather entity.
+Use **weather-tiles-card.js** in this folder. For a new manual installation, copy the module to `/config/www/weather-tiles-card.js` and register `/local/weather-tiles-card.js?v=0.5.0` as a JavaScript module. If Marketplace already supplies the card, use the separate test build below to avoid registering the same element twice.
 
 ```yaml
 type: custom:weather-tiles-card
 entity: weather.home
-icon_style: dimensional
-precipitation_mode: smart
+all_days: true
+studio:
+  mode: auto
+  background: 0
 ```
 
-</details>
+Open **Weather → General** to choose All available or Custom. Custom starts at seven days. Set zero for NOW only. Existing explicit counts remain in effect. Under **Current Conditions (NOW) Entities** or **Forecast Entities**, expand Primary Entities or Footer Entities. Choose Edit to configure a source even when hidden. Adjust TODAY independently of the visible temperature fields.
 
-[Configuration and examples](CONFIGURATION.md) · [Release notes](CHANGELOG.md) · [Contribute code or translations](CONTRIBUTING.md) · [Report an issue](https://github.com/Astrantero/weather-tiles-card/issues)
+## Testing alongside Marketplace
 
-**Early release · v0.4.1.** Examples use sample readings. Available measurements and forecast length depend on your Home Assistant entities.
+Open **Weather-Tiles-v0.5.0-Editor.html** in a browser to try the editor with sample data. No internet or Home Assistant connection is needed. Changes disappear when you reload.
+
+1. Copy only `local-testing/weather-tiles-card-dev.js` to `/config/www/weather-tiles-card-dev.js`. If you created the www directory, restart Home Assistant.
+2. In Settings → Dashboards → ⋮ → Resources, add or update one DEV JavaScript module at `/local/weather-tiles-card-dev.js?v=0.5.0-dev2`. If Resources is hidden, enable Advanced mode in your profile. Leave the existing Marketplace module alone.
+3. Hard refresh the browser. Add a manual card to a test dashboard, substituting your weather entity below. Switch to the visual editor.
+
+```yaml
+type: custom:weather-tiles-card-dev
+entity: weather.home
+all_days: true
+show_current: true
+studio:
+  mode: auto
+  background: 0
+```
+
+To test your existing configuration, duplicate your installed card and change only its type to `custom:weather-tiles-card-dev`. Existing styles remain active until you select a new background or mode. Choose Signature to try the new controls. Save and reopen the copy to check persistence.
+
+## What to test
+
+- **Weather** lets you choose a weather entity, show NOW and set a fixed forecast count. Zero means NOW only. All available follows the dates in the daily forecast. Turn it off to restore the previous count.
+- **Primary entities** follows the order on the tile. Edit the source of a hidden value without enabling it. Sensor overrides and Weather entity fallback are independent. Observed highs, lows and rain totals require sensors.
+- **Footer entities** lets you choose a saved default for each tile type. Check which options to offer and use Edit to set their sources. Choose No footer on both sides to remove the row. Tap a dashboard footer to try a temporary selection. A shared choice changes both tile types when available. Forecast selections apply across days.
+- **Automatic height** removes a row when all displayed tile types turn it off. A manual dashboard height can leave additional space. Try disabling both weather icons, rain today and precipitation chance together.
+- **Appearance** uses four selectable tiles. Choose Light or Dark NOW to edit current conditions. Choose Light or Dark TODAY to style all forecast days. Auto follows Home Assistant’s active theme. Select Custom for four independent surfaces. Adjust borders and shadows by mode, text colors per tile, and typography and spacing across tiles. The temperature scale is shared by outlines and range bars. Apply scale before leaving the scale editor.
+- Try Undo and Redo before saving. Confirm the native entity picker, dashboard theme changes, phone wrapping and any custom forecast sources on your own instance.
+
+## Verify or remove
+
+Run `customElements.get("weather-tiles-card-dev")?.version` in the browser console. Expect `0.5.0-dev2`. For a 404, open the resource URL directly and check the exact filename.
+
+To remove the test, delete the DEV card, DEV resource and DEV file. The other JavaScript bundle in the source folder uses the normal element name. Do not register it alongside Marketplace.
+
+The source folder includes the previous gallery and YAML reference for compatibility. Some screenshots show the older editor. Run `npm test` in that folder for the build check and tests. Run `npm run build:dev` to regenerate the isolated module.

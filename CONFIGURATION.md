@@ -1,6 +1,9 @@
 # Weather Tiles Card configuration
 
-[Quick start and gallery](README.md) · [Release notes](CHANGELOG.md)
+> For 0.5.0, start with [the setup guide](README.md). This compatibility reference covers the earlier YAML options. Appearance presets from 0.4.1 apply when the studio key is absent. Use all_days: true for every available date, or forecast_days: 0 through 14 for a fixed span.
+
+
+[setup guide](README.md) · [Release notes](CHANGELOG.md)
 
 Use the visual editor for everyday changes. Open a section for its controls. Numeric fields have both sliders and text boxes. Reset an individual field or a whole section, or use **Undo** during the current editing session. Save in Home Assistant to keep the result.
 
@@ -8,12 +11,12 @@ Use the visual editor for everyday changes. Open a section for its controls. Num
 
 **Breaking change in 0.4.1.** Copy your YAML before upgrading. Old extra rows no longer render. Remove extra keys and wind components from `now_elements` and `forecast_elements`. Your sensor bindings can stay. If you previously hid wind, explicitly set the relevant footer to `none`. The Weather station preset now changes appearance only.
 
-1. In **Weather → General**, choose the main provider and the number of days. Leave the provider blank for station-only use.
-2. Under **Weather → Entities**, select **NOW** or **Forecasts**, then **Tile choices** to set the fixed display. Expand rows to edit sensors and fallback, even when unchecked.
-3. Open **Footer choices**. Check the readings to offer, then choose **Default footer**. Use short labels for small screens. Wind groups direction, speed and gust. Each component has its own source.
-4. Tap a footer on the dashboard. The picker only selects readings with values on the tapped tile. Shared choices change both groups. A forecast-only choice changes all forecast days, preserving NOW. A NOW-only choice leaves the forecast alone. Selecting a disabled or missing counterpart is never required. Changes last until the card reloads or its configuration changes.
+1. In **Weather → General**, choose the main weather entity and the number of days. Leave the weather entity blank for station-only use.
+2. Under **Weather → Entities**, select **NOW** or **Forecasts**, then **Primary entities** to set the fixed display. Expand rows to edit sensors and fallback, even when unchecked.
+3. Open **Footer entities**. Check the values to offer, then choose **Default footer**. Use short labels for small screens. Wind groups direction, speed and gust. Each component has its own source.
+4. Tap a footer on the dashboard. The picker only selects values with values on the tapped tile. Shared choices change both groups. A forecast-only choice changes all forecast days, preserving NOW. A NOW-only choice leaves the forecast alone. Selecting a disabled or missing counterpart is never required. Changes last until the card reloads or its configuration changes.
 
-If a selected reading is missing on one day, that date stays empty or shows a tappable ellipsis. When an entire group lacks the requested reading, the card tries an available alternative. Choose **No footer** to turn a group off. The wind range divider appears only with a wind footer.
+If a selected value is missing on one day, that date stays empty or shows a tappable ellipsis. When an entire group lacks the requested value, the card tries an available alternative. Choose **No footer** to turn a group off. The wind range divider appears only with a wind footer.
 
 | YAML setting | Values |
 | --- | --- |
@@ -21,12 +24,12 @@ If a selected reading is missing on one day, that date stays empty or shows a ta
 | `forecast_elements` | `[high, low, icon, precipitation_probability]` |
 | `show_time`, `show_dates` | Default to true. |
 | `now_footer`, `forecast_footer` | `wind` by default, `none` to hide, or a choice such as `humidity`, `dew_point`, `condition` or `attr:solar_radiation`. |
-| `now_hidden`, `forecast_hidden` | Lists of built-in or provider choices to omit from each picker. |
+| `now_hidden`, `forecast_hidden` | Lists of built-in or weather entity choices to omit from each picker. |
 | `now_labels`, `forecast_labels` | Optional footer names such as `{humidity: RH}`. |
 
 ## Custom forecast sensors
 
-**Adding one measurement?** Keep your normal weather provider. Use **Weather → Entities → Forecasts → Footer choices → Add a custom sensor**. Choose a sensor, optionally name it, then select it as the default or tap a forecast footer. A custom measurement needs existing forecast days.
+**Adding one measurement?** Keep your normal weather entity. Use **Weather → Entities → Forecasts → Footer entities → Add a custom sensor**. Choose a sensor, optionally name it, then select it as the default or tap a forecast footer. A custom measurement needs existing forecast days.
 
 The sensor can have a state of `ready`. In Developer Tools → States, check its **attributes** for a real list like this. Dates below are examples.
 
@@ -40,9 +43,9 @@ The sensor can have a state of `ready`. In Developer Tools → States, check its
 }
 ```
 
-- Give each local Home Assistant calendar date one `YYYY-MM-DD` entry. Order is immaterial. Missing and duplicate dates have no reading. Zero is valid.
+- Give each local Home Assistant calendar date one `YYYY-MM-DD` entry. Order is immaterial. Missing and duplicate dates have no value. Zero is valid.
 - `value` can be a number or short text. `unit` is optional and defaults to the sensor’s `unit_of_measurement`. Custom measurements retain their own units. Omit `name` to inherit the friendly name.
-- To synchronize with a custom NOW reading, give both entries the same optional `link`, for example `snow_depth`. Use a unique lowercase key in each group. The link identifies the measurement even when labels differ.
+- To synchronize with a custom NOW value, give both entries the same optional `link`, for example `snow_depth`. Use a unique lowercase key in each group. The link identifies the measurement even when labels differ.
 
 ```yaml
 type: custom:weather-tiles-card
@@ -83,13 +86,13 @@ show_current: false
 icon_style: dimensional
 ```
 
-Use one object per day. A timestamp with zone in `datetime` also works for a full forecast. Include at least one weather value. `temperature` supplies the high and `templow` the low. Other supported fields include `humidity`, `apparent_temperature`, `dew_point`, `pressure`, `cloud_coverage`, `uv_index`, `precipitation` and `is_daytime`. Additional scalar fields can appear as footer choices. The first usable entry for a date wins. The first usable provider supplies the list as a whole.
+Use one object per day. A timestamp with zone in `datetime` also works for a full forecast. Include at least one weather value. `temperature` supplies the high and `templow` the low. Other supported fields include `humidity`, `apparent_temperature`, `dew_point`, `pressure`, `cloud_coverage`, `uv_index`, `precipitation` and `is_daytime`. Additional scalar fields can appear as footer choices. The first usable entry for a date wins. The first usable weather entity supplies the list as a whole.
 
 **Try both with rolling dates.** The repository includes `examples/forecast.yaml` with two simulated Home Assistant template sensors. Merge its sensors into your template configuration, check configuration and reload template entities. Verify the assigned entity IDs and the `daily` lists in Developer Tools. Use the second card example, then add the first example’s `custom_forecasts` and `forecast_footer` to it. Replace the demonstration values with your actual data.
 
 ## Three starting points
 
-### A weather station without a forecast provider
+### A weather station without a forecast weather entity
 
 ```yaml
 type: custom:weather-tiles-card
@@ -153,7 +156,7 @@ For a cycling dashboard, set `now_path` to your station view and `forecast_path`
 
 ## Watch the garden
 
-Compare what your rain gauge recorded with the provider’s predicted precipitation. NOW shows the measured low for the current calendar day. The dates that follow show daily forecast lows. Your provider must supply humidity and forecast amounts to display those fields.
+Compare what your rain gauge recorded with the weather entity’s predicted precipitation. NOW shows the measured low for the current calendar day. The dates that follow show daily forecast lows. Your weather entity must supply humidity and forecast amounts to display those fields.
 
 ```yaml
 type: custom:weather-tiles-card
@@ -178,16 +181,16 @@ A percentage is the probability of precipitation. The amount is the predicted ac
 | `show_current`, `forecast_days` | NOW defaults to on. The forecast covers up to 7 days by default, including TODAY. Choose 0–14. Zero selects NOW only. Hiding NOW requires at least one forecast day. |
 | `temperature_entity`, `wind_speed_entity`, `wind_gust_entity`, `wind_bearing_entity` | Override one current value per sensor. Use matching measurement units. Direction accepts degrees or compass points such as WNW. |
 | `condition_entity` | Sets the current sky icon and optional description. Use a Home Assistant condition such as `sunny` or `partlycloudy`. An unknown condition leaves other measurements usable. |
-| `observation_time_entity` | Optional timestamp with time zone or Unix seconds. Otherwise NOW uses the temperature timestamp or the latest available reading time. |
+| `observation_time_entity` | Optional timestamp with time zone or Unix seconds. Otherwise NOW uses the temperature timestamp or the latest available value time. |
 | `observed_high_entity`, `observed_low_entity`, `rain_today_entity` | Supply today's measured extremes and accumulated rain. Use sensors that reset daily. The card does not calculate extremes from recorder history. |
 | `adjust_high`, `adjust_low` | Both default to true. TODAY takes the higher high and lower low, even if the observations are hidden. Other dates stay unchanged. |
-| `forecast_weather_entity` | Optional second weather provider for daily forecasts. |
+| `forecast_weather_entity` | Optional second weather entity for daily forecasts. |
 | `forecast_entity` | Optional sensor with a `daily` attribute containing a list of dated objects. Each needs `date` or `datetime`. Common values include `temperature`, `templow`, `condition` and `precipitation_probability`. |
-| `utc_midnight_is_date` | Defaults to false. Turn on if your provider uses midnight UTC as a calendar date and forecasts appear one day early. |
+| `utc_midnight_is_date` | Defaults to false. Turn on if your weather entity uses midnight UTC as a calendar date and forecasts appear one day early. |
 
-### More station readings
+### More station values
 
-Use **Weather → Entities → NOW → Footer choices** to edit these sources. You can change a sensor without displaying it.
+Use **Weather → Entities → NOW → Footer entities** to edit these sources. You can change a sensor without displaying it.
 
 | Measurement | Sensor setting | Element key |
 | --- | --- | --- |
@@ -204,17 +207,17 @@ Use **Weather → Entities → NOW → Footer choices** to edit these sources. Y
 
 Use a sensor or numeric helper reporting the appropriate units. Percentages use 0–100. Temperatures, wind speeds and precipitation amounts follow dashboard units. Beaufort stays on its native scale. Pressure and visibility follow the Home Assistant pressure and distance settings when the source unit is known. Ozone and extra fields retain their source units. For sensors lacking units, set the proper unit in Home Assistant to avoid an incorrect assumption. Precipitation amount is a depth such as mm or inches. Use `rain_today_entity` for a gauge that totals rainfall since midnight.
 
-**Current readings** resolve independently. The selected sensor takes priority. A missing, invalid or unavailable value can fall back to the weather provider. If a current sensor is stale and the provider is fresh, the provider wins. A missing value with no fallback stays blank. **View all sources** shows the entity and any fallback reason in the editor.
+**Current values** resolve independently. The selected sensor takes priority. A missing, invalid or unavailable value can fall back to the weather entity. If a current sensor is stale and the weather entity is fresh, the weather entity wins. A missing value with no fallback stays blank. **View all sources** shows the entity and any fallback reason in the editor.
 
 **Daily measurements** must belong to today in Home Assistant’s time zone. The card checks measurement date, date, observation time, last reset and last update in that order for sensors. An unchanged daily high can remain useful for hours. Rain displays from 0.01 inch or its metric equivalent.
 
-**Forecasts** use the first usable daily list from the daily sensor, the separate forecast provider or the primary provider, in that order. The card skips missing dates. It does not combine dates from multiple feeds.
+**Forecasts** use the first usable daily list from the daily sensor, the separate forecast weather entity or the primary weather entity, in that order. The card skips missing dates. It does not combine dates from multiple feeds.
 
 ## Automatic measurement units
 
 Home Assistant supplies temperature, wind speed, accumulated precipitation, pressure and distance units. The card uses distance for visibility. Each setting is read independently. The account’s number format controls decimal and grouping separators separately from physical units. Your profile can use a decimal comma with °F or a decimal point with °C. No additional YAML is needed.
 
-The card converts each available source before displaying the chosen reading. For reliable conversions, supply unit metadata on sensors and forecast rows. A sensor without units may inherit the provider’s units. When the pressure or visibility unit cannot be converted, the source value and any supplied unit remain visible. Beaufort winds remain on their own scale.
+The card converts each available source before displaying the chosen value. For reliable conversions, supply unit metadata on sensors and forecast rows. A sensor without units may inherit the weather entity’s units. When the pressure or visibility unit cannot be converted, the source value and any supplied unit remain visible. Beaufort winds remain on their own scale.
 
 ## Language and region
 
@@ -226,12 +229,12 @@ Changing the profile language leaves the system measurement units, selected sens
 
 **View all sources** includes hidden entries for the selected group and page. Forecast inspection shows the selected day before TODAY’s corrections.
 
-- NOW reads the weather entity state for its sky, independently of attributes. It checks actual measurements including `temperature`, `apparent_temperature`, `cloud_coverage`, `dew_point`, `humidity`, `pressure`, `uv_index`, `visibility`, `wind_bearing`, `wind_gust_speed` and `wind_speed`. A sensor-only field remains available for configuration if the provider lacks it.
+- NOW reads the weather entity state for its sky, independently of attributes. It checks actual measurements including `temperature`, `apparent_temperature`, `cloud_coverage`, `dew_point`, `humidity`, `pressure`, `uv_index`, `visibility`, `wind_bearing`, `wind_gust_speed` and `wind_speed`. A sensor-only field remains available for configuration if the weather entity lacks it.
 - **Observed high and low require daily sensors.** The card never substitutes a forecast, current temperature or weather entity attribute. A station's daily rain total can come from a sensor or an actual dated `rain_today` attribute. Forecast precipitation never supplies a measured total.
-- The fallback checkbox appears only with an override and a corresponding provider value. For NOW set `now_fallback: {temperature: false}` to prevent provider substitution for temperature. A valid but old reading can still show its stale marker. Sensor-only values become blank if unavailable.
+- The fallback checkbox appears only with an override and a corresponding weather entity value. For NOW set `now_fallback: {temperature: false}` to prevent weather entity substitution for temperature. A valid but old value can still show its stale marker. Sensor-only values become blank if unavailable.
 - Under Forecasts, choose a day before setting an override. Day 0 means today, day 1 means tomorrow, and so on. Use sensors that advance with the forecast. An override replaces just one field of an existing dated forecast. Forecast visibility, labels and fallback policy apply across all days. The icon and condition share the `condition` source.
-- Additional scalar attributes appear when supplied. Set labels with `now_labels` or `forecast_labels`. Map provider extras under `attribute_sensors` by their `attr:` key. Use **Add a custom sensor** on NOW for an unrelated station reading. Omit its name to inherit the friendly name.
-- **Weather → Entities → Forecasts → Tile choices → Precipitation chance** controls forecast percentages. `precipitation_mode` defaults to `smart` even when omitted. Smart shows 10% and above, plus smaller positive values for hail, lightning, thunderstorms with rain, pouring, rain, snow or mixed rain and snow. Zero and missing values stay hidden. `always` includes reported zeros. `off` suppresses forecast chance throughout. The same filter applies to Footer choices. The separate checkboxes control where a reading is offered. NOW rain totals and forecast amounts are independent.
+- Additional scalar attributes appear when supplied. Set labels with `now_labels` or `forecast_labels`. Map weather entity extras under `attribute_sensors` by their `attr:` key. Use **Add a custom sensor** on NOW for an unrelated station value. Omit its name to inherit the friendly name.
+- **Weather → Entities → Forecasts → Primary entities → Precipitation chance** controls forecast percentages. `precipitation_mode` defaults to `smart` even when omitted. Smart shows 10% and above, plus smaller positive values for hail, lightning, thunderstorms with rain, pouring, rain, snow or mixed rain and snow. Zero and missing values stay hidden. `always` includes reported zeros. `off` suppresses forecast chance throughout. The same filter applies to Footer entities. The separate checkboxes control where a value is offered. NOW rain totals and forecast amounts are independent.
 - **Appearance → Range graphic** accepts `range_position` values `body`, `divider`, `wind` or `off`. Omit it to follow the preset. Divider places the low-to-high bar immediately above the footer in place of the line. A missing endpoint suppresses the bar. NOW uses observed extremes and marks the current temperature. For a wind footer, `wind` draws the interval from sustained speed to gust on a shared scale starting at zero. Both measurements must be present, in convertible units and the gust must exceed the sustained speed. Otherwise the usual divider remains. Icon size ranges from 17 to 36 px with 27 px as the starting value. Sizes scale with the tile.
 
 ## Temperature Accents
@@ -240,7 +243,7 @@ Select **Appearance → Temperature Accents** or set `preset: temperature`. Keep
 
 NOW uses the current temperature. Forecasts compare the **unrounded** high and low after applying any TODAY corrections. The value farther from 65°F wins, with the high winning exact ties. A single available extreme can still color the outline. A missing temperature has no temperature accent. For example, 90° and 25° produces a cold outline because the low is 40° below 65°, while the high is only 25° above it.
 
-Every temperature bar uses the same fixed bands across all presets. A bar requires both endpoints, including daily station observations on NOW. Hide the labels if you like. All visible days share a scale, and a dot shows the current reading on NOW. Setting `range_position: off` keeps just the outline on Temperature Accents. The wind divider keeps its own styling.
+Every temperature bar uses the same fixed bands across all presets. A bar requires both endpoints, including daily station observations on NOW. Hide the labels if you like. All visible days share a scale, and a dot shows the current value on NOW. Setting `range_position: off` keeps just the outline on Temperature Accents. The wind divider keeps its own styling.
 
 Units follow Home Assistant. Band limits below are inclusive upper bounds in Fahrenheit. Equivalent temperatures keep the same colors in Celsius.
 
@@ -283,7 +286,7 @@ The Dimensional set covers all 15 standard conditions. Exceptional uses a warnin
 | `daylight` | A bright NOW tile beside navy forecasts. |
 | `gold` | Navy tiles with gold icons and trim. |
 | `contrast` | A white NOW tile and black forecast tiles. |
-| `clear` | A transparent layout with icons and readings. |
+| `clear` | A transparent layout with icons and values. |
 | `temperature` | Temperature-colored outline and daily range bar. |
 | `range` | Daily low-to-high bars on a shared scale. The dot marks the current temperature when the measured range is present. |
 | `station` | Compact navy styling for a station dashboard. |
@@ -295,7 +298,7 @@ Selecting a preset replaces style overrides and keeps sources, navigation and la
 | Controls | Settings |
 | --- | --- |
 | Sizing | `height_mode` defaults to `auto`. For `manual` in Sections, save and reopen the dashboard Layout tab. `tile_size` supports `compact` (96 px), `standard` (120 px), `large` (152 px), `extra_large` (184 px) or `custom` with `tile_height` (80–320 px). Additional detail rows increase the space required. |
-| Wrapping | `minimum_card_width` and `maximum_card_width` default to 84 and 140 px. `column_gap` and `row_gap` default to 8 px. Raise the minimum for long readings. The card uses the fewest rows that fit, with shorter rows first. |
+| Wrapping | `minimum_card_width` and `maximum_card_width` default to 84 and 140 px. `column_gap` and `row_gap` default to 8 px. Raise the minimum for long values. The card uses the fewest rows that fit, with shorter rows first. |
 | Backgrounds | `now_color` and `forecast_color` accept RGB arrays such as `[7, 26, 64]`. Adjust `gradient_strength`, `gradient_direction`, `gradient_angle` and `background_opacity`. Zero gradient strength gives a solid color. |
 | Text and icons | `text_mode` accepts `auto`, `contrast` or `custom`. In custom mode, turn off `link_colors` for separate palettes. Icon color overrides apply to Classic. Combine `now_` or `forecast_` with `primary_color`, `secondary_color`, `precip_color`, `icon_color` and `wind_color`. Check translucent colors on the actual dashboard. |
 | Sizes and weights | `heading_size`, `stamp_size`, `temperature_size`, `secondary_size`, `precip_size`, `wind_size`, `icon_size` and `icon_gap`. Use `heading_weight`, `temperature_weight` and `support_weight` for emphasis. The layout scales text to fit. |
@@ -310,6 +313,6 @@ Selecting a preset replaces style overrides and keeps sources, navigation and la
 
 ## Troubleshooting
 
-- **Forecast missing** Check that your provider supports daily forecasts, the selected days include data and at least one forecast reading is enabled.
+- **Forecast missing** Check that your weather entity supports daily forecasts, the selected days include data and at least one forecast value is enabled.
 - **Unexpected temperature** Open Weather → Entities → View all sources, check sensor freshness and units, then check Daily observations for TODAY’s corrections.
 - **Old editor** Reload the dashboard and check for duplicate production resources. In the browser console, `customElements.get("weather-tiles-card")?.version` should return `0.4.1`.

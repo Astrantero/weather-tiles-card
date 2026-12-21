@@ -67,9 +67,9 @@ test("editor builds all tabs with sliders and paired numeric inputs for each num
   }
   for(const f of fields.filter(x=>!seen.has(x.name))){
     const id=f.name.slice(0,-7);e.$("tab-Weather").onclick();
-    e.$("footer-page").onclick();
+    e.$(e.kind+"-footer").onclick();
     const key=id.startsWith("wind_")?"wind":id==="observation_time"?"show_time":id;
-    if(!e.$("edit-"+key))e.$("body-page").onclick();
+    if(!e.$("edit-"+key))e.$(e.kind+"-body").onclick();
     e.$("edit-"+key).onclick();assert.ok(e.$("row-"+f.name),f.name);seen.add(f.name)
   }assert.equal(seen.size,fields.length);
 });
@@ -107,7 +107,7 @@ test("swatches, hex input, conditional fields, reset and undo preserve sources",
 test("native form forwards a sensor change and clearing the selection removes its key",()=>{
   registered.set("ha-form",Element);
   const e=editor();
-  e.$("body-page").onclick();e.$("edit-temperature").onclick();
+  e.$(e.kind+"-body").onclick();e.$("edit-temperature").onclick();
   const setTemp=id=>e.$("input-temperature_entity").dispatchEvent(new CustomEvent("value-changed",{detail:{value:{temperature_entity:id}}}));
   setTemp("sensor.station_temperature");assert.equal(e.config.temperature_entity,"sensor.station_temperature");
   setTemp(undefined);assert.equal(e.config.temperature_entity,undefined);
@@ -155,15 +155,15 @@ test("presets preserve source, visibility, theme and spacing, and undo restores 
 test("separate element lists and master wind switch keep prior choices",()=>{
  const e=editor({adjust_low:false});
  const toggle=(key,val)=>{const el=e.$("field-"+key);el.checked=val;el.onchange()};
- e.$("footer-page").onclick();
+ e.$(e.kind+"-footer").onclick();
  toggle("wind",false);
  assert.ok(e.config.now_hidden.includes("wind"));
  e.$("edit-wind").onclick();assert.ok(e.$("row-wind_gust_entity"));
- toggle("wind",true);e.$("body-page").onclick();
+ toggle("wind",true);e.$(e.kind+"-body").onclick();
  toggle("icon",false);
  toggle("show_time",false);
  assert.equal(e.config.show_time,false);
- e.$("forecast-fields").onclick();
+ e.$("forecast-"+e.page).onclick();
  assert.ok(e.$("field-icon").checked);
  toggle("low",false);
  assert.ok(!e.config.forecast_elements.includes("low"));
@@ -179,13 +179,13 @@ test("inspect daily extras only while editing forecasts and release on leaving",
    return ()=>{releases++};
  }}};
  assert.equal(subscriptions,0);
- e.$("footer-page").onclick();
- e.$("forecast-fields").onclick();
+ e.$(e.kind+"-footer").onclick();
+ e.$("forecast-"+e.page).onclick();
  await new Promise(setImmediate);
  assert.ok(e.$("field-attr:snowfall"));
  assert.ok(!e.$("field-attr:other"));
  assert.ok(!e.$("field-attr:snowfall_unit"));
- e.$("now-fields").onclick();
+ e.$("now-"+e.page).onclick();
  await new Promise(setImmediate);
  assert.deepEqual([subscriptions,releases],[1,1]);
 });
@@ -199,8 +199,8 @@ test("gold survives opening the custom text and icon controls on both tiles",()=
 });
 test("extra daily readings refresh if a sensor reports after the editor opens",()=>{
  const e=editor({forecast_entity:"sensor.forecast"});
- e.$("footer-page").onclick();
- e.$("forecast-fields").onclick();
+ e.$(e.kind+"-footer").onclick();
+ e.$("forecast-"+e.page).onclick();
  assert.ok(!e.$("field-attr:snowfall"));
  e.hass={states:{"sensor.forecast":{attributes:{daily:[{snowfall:0}]}}}};
  assert.ok(e.$("field-attr:snowfall"));
@@ -228,13 +228,13 @@ test("dimensional controls follow the icon style and survive all eight presets",
 test("station overrides remain editable without changing the tile body",()=>{
  const e=editor({now_elements:["icon"]});
  const ids=["apparent_temperature","humidity","dew_point","pressure","uv_index","cloud_coverage","visibility","ozone","precipitation","precipitation_probability"];
- e.$("footer-page").onclick();
+ e.$(e.kind+"-footer").onclick();
  for(const id of ids)assert.ok(!e.$("edit-"+id).disabled);
  e.edit("humidity_entity","sensor.humidity");
  assert.deepEqual(e.config.now_elements,["icon"]);
  assert.equal(e.$("field-humidity").checked,true);
  for(const id of ids)assert.ok(e.$("field-"+id));
- e.$("forecast-fields").onclick();
+ e.$("forecast-"+e.page).onclick();
  for(const id of [...ids,"is_daytime","forecast_time"])assert.ok(e.$("field-"+id));
 });
 
@@ -246,8 +246,8 @@ test("extra forecast parameters remain selectable when a secondary provider fail
    cb({forecast:[{freezing_level:2500,freezing_level_unit:"m"}]});
    return ()=>{released++};
  }}};
- e.$("footer-page").onclick();
- e.$("forecast-fields").onclick();
+ e.$(e.kind+"-footer").onclick();
+ e.$("forecast-"+e.page).onclick();
  await new Promise(setImmediate);
  assert.ok(e.$("field-attr:freezing_level"));
  e.$("tab-Behavior").onclick();await new Promise(setImmediate);
@@ -257,12 +257,34 @@ test("extra forecast parameters remain selectable when a secondary provider fail
 test("fallback is offered only if the attribute exists and never for daily extremes",()=>{
  const e=editor({temperature_entity:"sensor.t",observed_high_entity:"sensor.h",observed_low_entity:"sensor.l",wind_gust_entity:"sensor.g"});
  e.hass={states:{"weather.home":{state:"unavailable",attributes:{temperature:0,observed_high:91,observed_low:10}}}};
- e.$("body-page").onclick();e.$("edit-temperature").onclick();
+ e.$(e.kind+"-body").onclick();e.$("edit-temperature").onclick();
  assert.ok(e.$("fallback-temperature"));
  for(const key of ["observed_high","observed_low","wind_gust"]){
-  if(key==="wind_gust")e.$("footer-page").onclick();
+  if(key==="wind_gust")e.$(e.kind+"-footer").onclick();
   e.$("edit-"+(key==="wind_gust"?"wind":key)).onclick();
   assert.equal(e.$("fallback-"+key),undefined);
  }
 });
 
+test("New cards start with all dates and remember the custom count",()=>{
+ const e=editor(WeatherTilesCard.getStubConfig({states:{}}));
+ const choose=v=>{const p=e.$("periods");p.value=v;p.onchange()};
+ assert.equal(e.$("periods").value,"all");
+ assert.ok(e.$("row-forecast_days").hidden);
+ choose("custom");
+ assert.equal(e.values.forecast_days,7);
+ assert.equal(e.$("row-forecast_days").hidden,false);
+ e.edit("forecast_days",12);
+ choose("all");choose("custom");assert.equal(e.values.forecast_days,12);
+ assert.equal(editor({forecast_days:3}).$("periods").value,"custom");
+});
+test("Primary and footer sections keep the current editor open across edits",()=>{
+ const e=editor();
+ for(const scope of ["now","forecast"]){
+   e.$(scope+"-footer").onclick();
+   e.$("edit-wind").onclick();
+   assert.ok(e.sectionOpen&&e.open.has(scope)&&e.$("footer-content"));
+   e.$(scope+"-body").onclick();
+   assert.ok(e.sectionOpen&&e.$("field-icon"));
+ }
+});

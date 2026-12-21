@@ -83,7 +83,7 @@ test("registers the exact download in the card picker and provides a normal edit
     assert.ok(form.computeLabel(f));
     assert.equal(Object.keys(f.selector).length, 1);
   }
-  assert.match(form.computeHelper(byName.entity), /weather provider/);
+  assert.match(form.computeHelper(byName.entity), /weather entity/);
   assert.equal(byName.entity.selector.entity.filter[0].domain, "weather");
   assert.equal(byName.entity.required, undefined);
   assert.equal(byName.forecast_days.default, 7);

@@ -267,7 +267,7 @@ class SkyAnimator {
     const level=motionLevel(config,this.motion?.matches);
     const size=styleOptions(config).icon_size;
     const backdrop=backdropFor(this.card,config);
-    const tones=[false,true].map(now=>iconTone(config,now,backdrop));
+    const tones=this.card._tones||[false,true].map(now=>iconTone(config,now,backdrop));
     const mode=config.follow_theme?"theme":preset(config);
     const now=performance.now()/1000%6;
     tiles.forEach((tile,i)=>{

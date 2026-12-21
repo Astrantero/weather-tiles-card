@@ -30,7 +30,7 @@ const defaults = Object.fromEntries(Object.values(controls).map(f => [f.name, f.
 const hex = rgb => "#" + rgb.map(x => x.toString(16).padStart(2, "0")).join("").toUpperCase();
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function editorValues(config) {
-  const values = { ...defaults, ...config, ...styleOptions(config) };
+  const values = { ...defaults, ...config, ...styleOptions(config),all_days:allPeriods(config) };
   for (const [key, field] of Object.entries(controls)) {
     const spec = field.selector.number;
     if (spec) values[key] = Math.max(spec.min, Math.min(spec.max, numeric(values[key]) ?? defaults[key]));
@@ -63,7 +63,7 @@ function summary(g,v,t){
   const option=k=>t("option."+k+"."+v[k]);
   const join=(...parts)=>parts.filter(Boolean).join(" · ");
   switch(g.id){
-    case "general":return join(v.entity||t("summary.sensors"),v.forecast_days?t.count("summary.days",v.forecast_days):t("summary.now"));
+    case "general":return join(v.entity||t("summary.sensors"),v.all_days?t("studio.all"):v.forecast_days?t.count("summary.days",v.forecast_days):t("summary.now"));
     case "current":case "more":return t.count("summary.overrides",count);
     case "daily":return join(v.observed_high_entity&&t("summary.high"),v.observed_low_entity&&t("summary.low"),v.rain_today_entity&&t("summary.rain"))||t("summary.noDaily");
     case "forecast":return v.forecast_entity||v.forecast_weather_entity||v.entity||t("summary.noSource");

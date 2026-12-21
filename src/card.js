@@ -13,7 +13,7 @@ export class WeatherTilesCard extends ELEMENT {
   static getStubConfig(hass) {
     const entities = Object.values(hass?.states || {}).filter((state) => state.entity_id?.startsWith("weather."));
     const entity = entities.find((state) => state.attributes?.supported_features & FORECAST_DAILY) ?? entities[0];
-    return { entity: entity?.entity_id || "", forecast_days: 7, minimum_card_width: 84, icon_style:"dimensional", precipitation_mode:"smart" };
+    return { entity: entity?.entity_id || "", all_days:true, minimum_card_width: 84, icon_style:"dimensional", precipitation_mode:"smart",studio:{mode:"auto",background:0} };
   }
 
   constructor() {
@@ -49,16 +49,23 @@ export class WeatherTilesCard extends ELEMENT {
       this._saved={...config};
     }
     this._config = { ...config };
-    const look = appearance(config,localizer(this._hass));
-    this._rows.className=[config.follow_theme===true?"theme":"",preset(config)==="clear"?"clear":""].join(" ");
-    for (const [key, value] of Object.entries(look.vars)) this._rows.style.setProperty("--" + key, String(value));
-    this._note.textContent = look.warnings.join(" ");
-    this._note.hidden = !this.preview || !look.warnings.length;
+    this._applyLook();
     for (const key of WATCHED) this._config[key] = typeof config[key] === "string" ? config[key].trim() : "";
     this.toggleAttribute("manual-height", config.height_mode === "manual" && configured(this._config));
     this._queueRender();
   }
 
+  _applyLook(){
+    const config=this._config;
+    const look = studioLook(config,this._hass,this,localizer(this._hass));
+    for(const k of this._lastVars||[])if(!(k in look.vars))this._rows.style.removeProperty?.("--"+k);
+    this._lastVars=Object.keys(look.vars);
+    this._rows.className=config.studio?"":[config.follow_theme===true?"theme":"",preset(config)==="clear"?"clear":""].join(" ");
+    for (const [key, value] of Object.entries(look.vars)) this._rows.style.setProperty("--" + key, String(value));
+    this._note.textContent = look.warnings.join(" ");
+    this._note.hidden = !this.preview || !look.warnings.length;
+    this._tones=look.tones;
+  }
   set preview(value) {
     this._preview = Boolean(value);
     if (this._note) this._note.hidden = !this._preview || !this._note.textContent;
@@ -80,6 +87,7 @@ export class WeatherTilesCard extends ELEMENT {
       this._note.hidden=!this.preview||!this._note.textContent;
       // Reuse mounted nodes. The render signature includes the viewer language.
     }
+    if(this._config&&(languageChanged||this._dark!==hass.themes?.darkMode||previous?.themes!==hass.themes)){this._dark=hass.themes?.darkMode;this._applyLook()}
     if (languageChanged || !previous || previous.config !== hass.config || previous.connection !== hass.connection ||
         previous.themes !== hass.themes || previous.locale !== hass.locale || previous.language !== hass.language || watchedIds(this._config).some((id) => {
       return id && previous.states[id] !== hass.states[id];
@@ -136,7 +144,7 @@ export class WeatherTilesCard extends ELEMENT {
     const size = this._config?.tile_size;
     const base=size==="custom"?setting(this._config.tile_height,120,80,320):
       hasOwn(HEIGHTS,size)?HEIGHTS[size]:HEIGHTS.standard;
-    return base+(this._expanded||0);
+    return Math.max(25,Math.round(base*(120-collapsedHeight(this._config||{}))/120))+(this._expanded||0);
   }
 
   get _minimumWidth() {
@@ -260,6 +268,7 @@ export class WeatherTilesCard extends ELEMENT {
       this._layout = undefined;
       return;
     }
+    if(config.studio)this._applyLook();
     const now = Date.now();
     const doc = this.ownerDocument;
     const zone = hass.config?.time_zone || "UTC";
@@ -273,7 +282,8 @@ export class WeatherTilesCard extends ELEMENT {
     const { tiles, temperatureUnit, hasForecast, format } = weatherTiles(hass,{...config,...this._selection},this._forecast,now);
     this._tiles=tiles;
     const gap=this._gap,counts=balancedRows(tiles.length,this._width,this._minimumWidth,gap);
-    this._expanded=alignRows(tiles,counts)+Math.max(0,styleOptions(config).icon_size-27);
+    this._expanded=alignRows(tiles,counts)+(tiles.some(t=>t.icon)?Math.max(0,styleOptions(config).icon_size-27):0);
+    this._rows.style.setProperty("--base-rows",String(120-collapsedHeight(config)));
     this._rows.style.setProperty("--expanded",this._expanded+"px");
     // Keep links and unchanged icon nodes alive while temperatures or timestamps change.
     const cache = new Map();

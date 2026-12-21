@@ -15,9 +15,9 @@ nav button{color:var(--ink)}nav button[aria-pressed=true]{background:var(--badge
 details{margin:10px 0;border-radius:14px;border:1px solid var(--rule);background:var(--paper)}
 details[open]{border-color:var(--accent)}summary{display:flex;align-items:center;gap:12px;list-style:none;padding:14px;font-weight:600}
 summary::-webkit-details-marker{display:none}summary:after{content:"";width:7px;height:7px;transform:rotate(45deg);border:solid var(--muted);border-width:0 2px 2px 0;margin-inline-start:auto}
-details[open] summary:after{transform:rotate(225deg)}small,p{display:block;color:var(--muted);font-size:13px;font-weight:400;overflow-wrap:anywhere;line-height:1.45}
+details[open]>summary:after{transform:rotate(225deg)}small,p{display:block;color:var(--muted);font-size:13px;font-weight:400;overflow-wrap:anywhere;line-height:1.45}
 small{margin-top:3px}summary span{min-width:0}.glyph{background:var(--badge);color:var(--symbol);display:grid;place-items:center;width:35px;height:35px;flex:none;border-radius:10px;font-size:17px}
-details[open] .glyph{color:var(--active-symbol);box-shadow:inset 0 -3px #ffd700}.body{padding:0 14px 8px}.field{padding:11px 0;border-top:1px solid var(--rule)}
+details[open]>summary .glyph{color:var(--active-symbol);box-shadow:inset 0 -3px #ffd700}.body{padding:0 14px 8px}.field{padding:11px 0;border-top:1px solid var(--rule)}
 .head,.tools{justify-content:space-between}.head{min-height:32px;font-size:14px;font-weight:500}
 .line{margin-top:5px}.line>*{min-width:0}input,select{border:1px solid var(--rule);background:var(--paper);padding:8px;border-radius:8px}
 input[type=number]{width:78px;text-align:right}input[type=range]{flex:1;width:0;margin:0;padding:0;height:32px}
@@ -48,8 +48,8 @@ summary>small{margin-inline-start:12px}
 
 .wx-entry{padding:8px 5px;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
 .wx-entry .line button{flex:1;text-align:start;padding:4px;color:var(--ink)}
-.wx-entry .line button[aria-expanded]:after{content:"+";float:right}
-.wx-entry .line button[aria-expanded=true]:after{content:"−"}
+.wx-entry .line button[aria-expanded]:after{content:attr(data-action);float:right;color:var(--primary-color);font-size:13px}
+.wx-entry .line button[aria-expanded=true]:after{content:attr(data-action)}
 .wx-entry input[type=checkbox]{appearance:auto;-webkit-appearance:checkbox;width:19px;height:19px;padding:0;vertical-align:middle}
 .wx-entry input[type=checkbox]:before{display:none}
 .wx-option{display:block;margin:12px 0}

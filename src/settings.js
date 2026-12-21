@@ -120,7 +120,7 @@ const PRESETS={
   station: {"now_color":[7,66,103],"forecast_color":[16,43,78],"gradient_strength":20,"corner_radius":8}
 };
 const groups=[
-  {"tab":"Weather","id":"general","glyph":"☀","list":["entity","forecast_days","show_current"]},
+  {"tab":"Weather","id":"general","glyph":"☀","list":["entity","show_current","forecast_days"]},
   {"tab":"Weather","id":"daily","glyph":"↕","list":["adjust_high","adjust_low"]},
   {"tab":"Weather","id":"forecast","glyph":"◷","list":["forecast_weather_entity","forecast_entity","utc_midnight_is_date"]},
   {"tab":"Appearance","id":"layout","glyph":"▦","list":["height_mode","tile_size","tile_height","minimum_card_width","maximum_card_width","column_gap","row_gap","show_time","show_dates"]},
@@ -137,8 +137,8 @@ const WHITE=[255,255,255], BLACK=[0,0,0];
 function preset(c) { return hasOwn(PRESETS,c.preset) ? c.preset : "signature"; }
 const WINDS=["wind","wind_bearing","wind_speed","wind_gust"];
 const BASE_FIELDS = {
-  now:["temperature","icon","rain_today","observed_high","observed_low"],
-  forecast:["high","low","icon","precipitation_probability"]
+  now:["icon","rain_today","temperature","observed_high","observed_low"],
+  forecast:["icon","precipitation_probability","high","low"]
 };
 const WEATHER_KEYS=["apparent_temperature","humidity","dew_point","pressure","cloud_coverage","uv_index"];
 // Match frontend weather keys. Vendor-specific scalar attributes are discovered separately.

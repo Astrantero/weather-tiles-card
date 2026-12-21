@@ -15,6 +15,17 @@ function normalizedPath(path) {
 const degrees = (value,format) => value === null ? "" : format.number(Math.round(value)) + "°";
 
 // Each wrapped row reserves the same slots for all its tiles.
+function collapsedHeight(c){
+  const now=c.show_current!==false?fieldsFor(c,"now"):new Set();
+  const future=forecastDays(c)>0?fieldsFor(c,"forecast"):new Set();
+  const sky=now.has("icon")||now.has("rain_today")||future.has("icon")||
+    (future.has("precipitation_probability")&&c.precipitation_mode!=="off");
+  const main=now.has("temperature")||future.has("high");
+  const sub=now.has("observed_high")||now.has("observed_low")||future.has("low");
+  const foot=(c.show_current!==false&&footerFor(c,"now")!=="none")||
+    (forecastDays(c)>0&&footerFor(c,"forecast")!=="none");
+  return (sky?0:27)+(main?0:30)+(sub?0:17)+(foot?0:24);
+}
 function alignRows(tiles,counts){
   let start=0,extra=0;
   for(const count of counts){
@@ -44,7 +55,7 @@ function tileElement(doc, tile, unit, existing, format) {
   const rangeLength = Math.max(1,obs&&low?obs.length+low.length+5:range.length);
   const mainFit = high.length >= 5 ? 29 : high.length === 4 ? 36 : 40;
   const stacked = (tile.stale || tile.stamp) && tile.label.length > 6;
-  const titleFit = Math.min(19, (stacked ? 136 : tile.stale || tile.stamp ? 90 : 130) / Math.max(1, tile.label.length));
+  const titleFit = Math.min(19, (stacked ? 136 : tile.stale || tile.stamp ? 77 : 130) / Math.max(1, tile.label.length));
   const stampFit = Math.min(10.5, (tile.current ? 78 : 64) / Math.max(1, tile.stamp.length));
   const timeOrDate = tile.stale
     ? `<span class="wx-stale" title="${html(t("tile.old"))}">${html(t("tile.stale"))}</span>`
