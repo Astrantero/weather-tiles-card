@@ -176,6 +176,12 @@ function observations(state, config, units, today, calendar, now, format) {
     stale: deadlines.some((d) => d <= now), expires: Math.min(Infinity, ...deadlines.filter((d) => d > now)) };
 }
 
+function forecastChance(pop,condition,mode,format){
+  if(mode==="off"||pop===null||pop<0||pop>100)return "";
+  if(mode!=="always"&&(pop===0||(pop<10&&!precipitationSkies.has(condition))))return "";
+  return pop>0&&pop<0.5?"<1%":format.number(Math.round(pop))+"%";
+}
+
 function usableRow(row) {
   return row && (FUTURE_DETAILS.some(k=>numeric(row[k])!==null)||
     typeof row.is_daytime==="boolean"||Object.keys(row).some(k=>extraKey(k)&&textValue(row[k])) || hasOwn(ICONS, row.condition) || row.condition === "exceptional" ||
@@ -227,6 +233,7 @@ export function weatherTiles(hass, config, forecast, now = Date.now()) {
     if (rain !== null && units.rain === "in" && rain >= 0.01) precip = format.number(rain,2,2) + "″";
     if (rain !== null && units.rain === "mm" && rain >= 0.254) precip = format.number(rain,1,1) + " mm";
     tiles.push({
+      temperatures:[high,observedHigh,observedLow],
       key: "now", label: format.t.header("now"), stamp: clock, ...skyFields(todayFields,config,format,weather,condition || (config.condition_entity||config.entity ?
         (weather?.state==="unavailable"||state[config.condition_entity]?.state==="unavailable"||
           !weather&&!state[config.condition_entity]?"unavailable":"unknown"):null)),choices:current.choices,
@@ -256,14 +263,15 @@ export function weatherTiles(hass, config, forecast, now = Date.now()) {
     if (i === 0 && useLow && (low === null || observedLow < low)) low = observedLow;
     if(config.range_position==="wind")intervals.set(key,windInterval(data,forecast?.windUnit||attrs.wind_speed_unit||units.wind,units.wind));
     const pop = firstNumber(data.precipitation_probability, data.precip_probability, data.pop);
+    const chance=forecastChance(pop,data.condition,config.precipitation_mode,format);
     tiles.push({
       key, label: i === 0 ? format.t.header("today") : format.weekday(date),
       stamp: config.show_dates === false ? "" : format.date(date), ...skyFields(futureFields,config,format,state[config.forecast_weather_entity]||weather,data.condition),
       choices:[...measurementChoices("forecast",data,units,source||units.temperature,forecast?.meta||attrs,format),
         ...customChoices(config,"forecast",state,key,format)],
-      chance:pop!==null&&pop>=0&&pop<=100?format.number(Math.round(pop))+"%":"",
+      chance, temperatures:[null,high,low],
       high:futureFields.has("high")?high:null, low:futureFields.has("low")?low:null,
-      precip: futureFields.has("precipitation_probability") && pop !== null && pop >= 0 && pop <= 100 && config.precipitation_mode!=="off" && (config.precipitation_mode!=="smart"||pop>10||precipitationSkies.has(data.condition)) ? format.number(Math.round(pop)) + "%" : "",
+      precip:futureFields.has("precipitation_probability")?chance:"",
       wind: groupedWind(data,forecast?.windUnit||attrs.wind_speed_unit||units.wind,units.wind,format),
       stale: now >= expires, expires,
       path: i === 0 ? config.today_path : config.forecast_path,
@@ -271,17 +279,8 @@ export function weatherTiles(hass, config, forecast, now = Date.now()) {
   }
   for(const tile of tiles)finishTile(tile,config,format);
   resolveFooters(tiles);
-  const visible=tiles.filter(t=>t.high!==null||t.low!==null||t.observedHigh!=null||t.footer||t.icon||t.precip);
-  if(config.range_position==="divider"||config.range_position==="body"||(!config.range_position&&preset(config)==="range")){
-    const numbers=visible.flatMap(t=>[t.high,t.low,t.observedHigh]).filter(Number.isFinite);
-    const start=Math.min(...numbers)-2,span=Math.max(...numbers)+2-start;
-    const pos=v=>Math.round((v-start)/span*100);
-    for(const t of visible){
-      const top=t.current?t.observedHigh:t.high;
-      if(Number.isFinite(top)&&Number.isFinite(t.low)&&top>=t.low)
-        t.range={left:pos(t.low),width:Math.max(1,pos(top)-pos(t.low)),dot:t.current&&t.high!==null?pos(t.high):null};
-    }
-  }
+  temperatureGraphics(tiles,config,units.temperature);
+  const visible=tiles.filter(t=>t.high!==null||t.low!==null||t.observedHigh!=null||t.footer||t.icon||t.precip||t.range);
   if(config.range_position==="wind"){
     const peak=Math.max(1,...visible.map(t=>intervals.get(t.key)?.gust||0));
     for(const tile of visible){

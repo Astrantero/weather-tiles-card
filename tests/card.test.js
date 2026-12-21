@@ -195,7 +195,7 @@ test("omits absent observations, never shows partial separators and keeps zeros"
   const hass = createHA();
   hass.states["sensor.low"] = { state: "0", attributes: { date: date(), unit_of_measurement: "°F" } };
   hass.states["sensor.forecast"] = { state: "1", attributes: { daily: [{ date: date(), precipitation_probability: 0 }] } };
-  const config = { entity: "weather.primary", forecast_entity: "sensor.forecast" };
+  const config = { precipitation_mode:"always", entity: "weather.primary", forecast_entity: "sensor.forecast" };
   const card = mounted(t, config, hass);
   const html = () => card._rows.children[0].children[0].innerHTML;
   await wait();

@@ -67,6 +67,10 @@ ha-card { background: none; border: 0; box-shadow: none; }
   content: ""; position: absolute; top:0;right:0;bottom:0;left:0; pointer-events: none;
   border: var(--outline); border-radius: inherit;
 }
+.wx-frame[style*="--temp-accent"]::after {
+  border:var(--accent-width,3px) solid var(--temp-accent);
+  box-shadow:inset 0 0 0 1px #06193388;
+}
 .wx-now {
   --primary: var(--now-primary);
   --secondary: var(--now-secondary);
@@ -127,6 +131,7 @@ ha-card { background: none; border: 0; box-shadow: none; }
   color: var(--wind-color); background: var(--foot); border-top: var(--divider); box-sizing: border-box;
 }
 .wx-track{position:relative;width:80%;height:5px;border-radius:6px;background:#8da3ba54}
+.wx-track span{box-shadow:0 0 0 1px #06193366}
 .wx-track span,.wx-track i{display:block;position:absolute;height:100%;border-radius:6px}
 .wx-track span{background:linear-gradient(90deg,#7ed7ff,#ffd700)}
 .wx-track i{height:7px;width:7px;top:50%;transform:translate(-50%,-50%);background:white;border:1px solid #071a40}

@@ -46,7 +46,7 @@ test("NOW keeps time and forecast labels carry short dates over New Year's", () 
   ]);
   assert.equal(tiles[0].wind, "WNW 12G21 mph");
   assert.equal(tiles[1].high, 48);
-  assert.equal(tiles[1].precip, "0%");
+  assert.equal(tiles[1].precip, "");
 });
 
 test("observed high compares in the same units and skips out-of-date values", () => {

@@ -4,7 +4,7 @@ import {resolve,dirname} from "node:path";
 const root=fileURLToPath(new URL("../",import.meta.url));
 const read=file=>readFile(resolve(root,file),"utf8");
 const version=JSON.parse(await read("package.json")).version;
-const names=["i18n","settings","units","calendar","appearance","icons","sources","footer","weather","card-style","tiles","card","form","editor-style","editor","register"];
+const names=["i18n","settings","units","calendar","appearance","icons","sources","footer","temperature","weather","card-style","tiles","card","form","editor-style","editor","register"];
 const source=(await Promise.all(names.map(async name=>"// src/"+name+".js\n"+(await read("src/"+name+".js")).trim()))).join("\n\n");
 const messages=Object.create(null);
 const languages=(await readdir(resolve(root,"translations"))).filter(f=>f.endsWith(".json")).sort();

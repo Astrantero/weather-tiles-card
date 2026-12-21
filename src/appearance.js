@@ -115,6 +115,7 @@ export function appearance(config = {},t=english) {
     if (p.warnings.length) warnings.push(t("warning.contrast",{tile:t("warning."+kind),roles:p.warnings.map(k=>t("role."+k)).join(", ")}));
   }
   if (alpha < 1) warnings.push(t("warning.opacity"));
+  vars["accent-width"]=o.border_width+"px";
   const mode=preset(config), theme=config.follow_theme===true, clear=mode==="clear";
   if(mode==="gold" && o.text_mode==="auto"){
     for(const kind of ["now","forecast"]){

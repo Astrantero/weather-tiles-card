@@ -8,7 +8,7 @@ class WeatherEditor extends ELEMENT {
     this.tab = "Weather";
     this.open = new Set(["general","age"]);
     this.kind="now";
-    this.page="footer";
+    this.page="body";
     this.history = [];
     this.ages = {};
     this.pickers = [];
@@ -273,7 +273,7 @@ class WeatherEditor extends ELEMENT {
       this.$("reset-"+g.id).disabled = !g.list.some(changed);
       for (const k of g.list) {
         const row = this.$("row-"+k);
-        row.hidden = !visibleField(k,v) ||
+        row.hidden = !visibleField(k,v) || (k==="border_color"&&preset(v)==="temperature") ||
           (v.follow_theme===true||preset(v)==="clear") &&
           (k.includes("color")||k.startsWith("gradient")||["text_mode","footer_mode","border_width","background_opacity","shadow_strength","divider_width","divider_opacity"].includes(k));
         row.querySelector(".reset").hidden = !changed(k);
@@ -371,6 +371,11 @@ class WeatherEditor extends ELEMENT {
       for(const kind of ["now","forecast"]){
         const chip=document.createElement("span");
         chip.textContent=kind==="now"?"45°":"51°";
+        if(key==="temperature"){
+          const f=kind==="now"?31:89;
+          chip.style.boxShadow="inset 0 0 0 3px "+bandFor(f)[2];
+          chip.textContent=Math.round(convertTemperature(f,"°F",temperatureUnit(this._hass?.config?.unit_system?.temperature)||"°F"))+"°";
+        }
         chip.style.background=vars[kind+"-bg"];
         chip.style.color=vars[kind+"-primary"];
         button.append(chip);
@@ -446,8 +451,12 @@ class WeatherEditor extends ELEMENT {
     const custom=customItems(c,kind),customKey=customList(kind);
     const title=k=>k===clock?t(now?"editor.clock":"editor.date"):nameFor(c,kind,k,k.startsWith("attr:")?weatherLabel(k.slice(5)):t("reading."+k));
     const root=document.createElement("div");root.id="readings";pane.append(root);
-    root.innerHTML=`<div class="choose"><button type="button" id="now-fields">${html(t.header("now"))}</button><button type="button" id="forecast-fields">${html(t("editor.forecasts"))}</button></div>
-      <div class="choose"><button type="button" id="footer-page">${html(t("foot.choices"))}</button><button type="button" id="body-page">${html(t("foot.body"))}</button></div>
+    root.innerHTML=`<div class="entity-heading">${html(t("edit.entities"))}</div>
+      <small>${html(t("edit.pick"))}</small>
+      <div class="choose scope" role="group" aria-label="${html(t("edit.entities"))}">
+      <button type="button" id="now-fields">${html(t.header("now"))}</button><button type="button" id="forecast-fields">${html(t("editor.forecasts"))}</button></div>
+      <div class="choose view" role="group" aria-label="${html(t("edit.view"))}"><button type="button" id="body-page">${html(t("foot.body"))}</button><button type="button" id="footer-page">${html(t("foot.choices"))}</button></div>
+      <div class="entity-status" role="status">${html(now?t.header("now"):t("editor.forecasts"))} · ${html(t(menu?"foot.choices":"foot.body"))}</div>
       <button type="button" id="overview">${html(t(this.overview?"wx.edit":"wx.sources"))}</button>`;
     for(const type of ["now","forecast"]){
       const b=this.$(type+"-fields");b.setAttribute("aria-pressed",String(type===kind));
@@ -465,7 +474,7 @@ class WeatherEditor extends ELEMENT {
       }),String(day),v=>{this.day=+v;this.render()});
     }
     const note=(parent,msg)=>{const e=document.createElement("small");e.textContent=msg;parent.append(e)};
-    note(root,t(menu?"foot.help":"foot.bodyHelp"));
+    note(root,t(this.overview?"edit.overview":menu?"foot.help":"foot.bodyHelp"));
     if(!now)note(root,t("wx.daily"));
     const footerKeys=["none",...choices.filter(k=>!hidden.has(k)),...custom.filter(a=>a.enabled!==false).map(customId)];
     const friendly=a=>a.name||states[a.entity]?.attributes?.friendly_name||a.entity;
@@ -554,7 +563,7 @@ class WeatherEditor extends ELEMENT {
       },k!==clock||now);
       if(!box)continue;
       if(k===clock){box.append(this.field("observation_time_entity"));continue}
-      if(!menu&&!now&&k==="precipitation_probability")this.dropdown(box,"chance-mode",t("wx.chance"),[["smart",t("wx.smart")],["always",t("wx.always")]],c.precipitation_mode||"always",v=>this.change({precipitation_mode:v}));
+      if(!now&&k==="precipitation_probability")this.dropdown(box,"chance-mode",t("wx.chance"),[["smart",t("wx.smart")],["always",t("wx.always")],["off",t("wx.off")]],c.precipitation_mode||"smart",v=>this.change({precipitation_mode:v}));
       if(menu&&k!=="wind")nameInput(box,c[kind+"_labels"]?.[k],title(k),v=>this.change({[kind+"_labels"]:{...c[kind+"_labels"],[k]:v}}));
       if(k==="wind"){
         note(box,t("foot.wind"));
@@ -641,7 +650,16 @@ class WeatherEditor extends ELEMENT {
       this.shadowRoot.querySelector("nav").append(button);
     }
     this.watchExtras();
-    if(this.tab==="Appearance")this.appearancePanel();
+    if(this.tab==="Appearance"){
+      this.appearancePanel();
+      const group=document.createElement("div");group.className="range-options";
+      this.$("panels").append(group);
+      this.dropdown(group,"range-position",this.t("wx.position"),
+        ["auto","body","divider","wind","off"].map(v=>[v,this.t(v==="wind"?"wx.windRange":"wx."+v)]),
+        this.config.range_position||"auto",v=>this.change({range_position:v==="auto"?null:v}));
+      const hint=document.createElement("small");
+      hint.textContent=this.t("edit.range");group.append(hint);
+    }
     for (const g of groups.filter(g => g.tab === this.tab)) {
       const panel = document.createElement("details");
       panel.open = this.open.has(g.id);
@@ -669,8 +687,6 @@ class WeatherEditor extends ELEMENT {
       this.$("all").onclick = () => this.reset([...styleKeys,"follow_theme","preset","range_position"],this.t("tab.Appearance"));
     }
     if(this.tab==="Weather")this.weatherPanel();
-    if(this.tab==="Appearance")this.dropdown(this.$("sum-footer").closest?.("details")?.querySelector(".body")||this.$("panels"),"range-position",this.t("wx.position"),
-      ["auto","body","divider","wind","off"].map(v=>[v,this.t(v==="wind"?"wx.windRange":"wx."+v)]),this.config.range_position||"auto",v=>this.change({range_position:v==="auto"?null:v}));
     this.refresh();
     if (active) this.$(active)?.focus({preventScroll:true});
   }

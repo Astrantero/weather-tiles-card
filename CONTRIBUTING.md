@@ -27,6 +27,7 @@ npm run build:dev
 | Styles, presets and dimensional artwork | `src/appearance.js`, `src/card-style.js` and `src/icons.js` |
 | Tile markup, layout and forecast subscriptions | `src/tiles.js` and `src/card.js` |
 | Footer choices, calendar matching and selection dialog | `src/footer.js` |
+| Temperature bands, forecast accents and daily bars | `src/temperature.js` |
 | Visual editor | `src/editor.js` and `src/editor-style.js` |
 | Registration, version and build order | `src/register.js`, `package.json` and `scripts/build.mjs` |
 
@@ -34,7 +35,7 @@ The script combines source files in a fixed order into one ES module. They share
 
 ## Add a translation
 
-Start small. The production language file for v0.4.0 is English. A partial translation works, so you can check wording in context before translating the entire editor.
+Start small. The production language file for v0.4.1 is English. A partial translation works, so you can check wording in context before translating the entire editor.
 
 1. Create a UTF-8 JSON file under `translations/` using a canonical language tag such as `fr.json`. Use `fr-CA.json` when a regional variant needs different wording.
 2. Copy the keys you want from `en.json`. Translate only their values. Keep named placeholders such as `{value}` and `{count}` intact. You may move them within the sentence. Use plain text and keep tile headings short.
@@ -58,7 +59,7 @@ For counts, use the plural categories selected by `Intl.PluralRules`. Include `.
 
 ## Check a change in Home Assistant
 
-Copy the DEV module into `/config/www/` and load `/local/weather-tiles-card-dev.js?v=0.4.0-dev1` as a JavaScript module. Edit the existing DEV resource if one is already present. Refresh the dashboard. Use the DEV card type on a copy of your card.
+Copy the DEV module into `/config/www/` and load `/local/weather-tiles-card-dev.js?v=0.4.1-dev1` as a JavaScript module. Edit the existing DEV resource if one is already present. Refresh the dashboard. Use the DEV card type on a copy of your card.
 
 - Switch profile languages with a weather entity, a station sensor and a fallback reading. Verify the dashboard and the **View all sources** panel agree.
 - Check a long weekday, a long heading, one forecast day and several days on a narrow screen. Verify the time or date remains readable.

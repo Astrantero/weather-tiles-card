@@ -155,6 +155,7 @@ test("presets preserve source, visibility, theme and spacing, and undo restores 
 test("separate element lists and master wind switch keep prior choices",()=>{
  const e=editor({adjust_low:false});
  const toggle=(key,val)=>{const el=e.$("field-"+key);el.checked=val;el.onchange()};
+ e.$("footer-page").onclick();
  toggle("wind",false);
  assert.ok(e.config.now_hidden.includes("wind"));
  e.$("edit-wind").onclick();assert.ok(e.$("row-wind_gust_entity"));
@@ -178,6 +179,7 @@ test("inspect daily extras only while editing forecasts and release on leaving",
    return ()=>{releases++};
  }}};
  assert.equal(subscriptions,0);
+ e.$("footer-page").onclick();
  e.$("forecast-fields").onclick();
  await new Promise(setImmediate);
  assert.ok(e.$("field-attr:snowfall"));
@@ -197,6 +199,7 @@ test("gold survives opening the custom text and icon controls on both tiles",()=
 });
 test("extra daily readings refresh if a sensor reports after the editor opens",()=>{
  const e=editor({forecast_entity:"sensor.forecast"});
+ e.$("footer-page").onclick();
  e.$("forecast-fields").onclick();
  assert.ok(!e.$("field-attr:snowfall"));
  e.hass={states:{"sensor.forecast":{attributes:{daily:[{snowfall:0}]}}}};
@@ -212,7 +215,7 @@ test("dimensional controls follow the icon style and survive all eight presets",
  assert.equal(e.$("input-icon_motion").value,"subtle");
  e.edit("icon_motion","dynamic");
  e.edit("icon_contrast","light");
- for(const name of ["clear","range","station","minimal","daylight","gold","contrast","signature"]){
+ for(const name of ["clear","range","temperature","station","minimal","daylight","gold","contrast","signature"]){
    e.selectPreset(name);
    assert.equal(e.config.icon_style,"dimensional");
    assert.equal(e.config.icon_motion,"dynamic");
@@ -225,6 +228,7 @@ test("dimensional controls follow the icon style and survive all eight presets",
 test("station overrides remain editable without changing the tile body",()=>{
  const e=editor({now_elements:["icon"]});
  const ids=["apparent_temperature","humidity","dew_point","pressure","uv_index","cloud_coverage","visibility","ozone","precipitation","precipitation_probability"];
+ e.$("footer-page").onclick();
  for(const id of ids)assert.ok(!e.$("edit-"+id).disabled);
  e.edit("humidity_entity","sensor.humidity");
  assert.deepEqual(e.config.now_elements,["icon"]);
@@ -242,6 +246,7 @@ test("extra forecast parameters remain selectable when a secondary provider fail
    cb({forecast:[{freezing_level:2500,freezing_level_unit:"m"}]});
    return ()=>{released++};
  }}};
+ e.$("footer-page").onclick();
  e.$("forecast-fields").onclick();
  await new Promise(setImmediate);
  assert.ok(e.$("field-attr:freezing_level"));

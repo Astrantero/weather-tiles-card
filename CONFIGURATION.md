@@ -6,10 +6,10 @@ Use the visual editor for everyday changes. Open a section for its controls. Num
 
 ## One footer per tile
 
-**Breaking change in 0.4.0.** Copy your YAML before upgrading. Old extra rows no longer render. Remove extra keys and wind components from `now_elements` and `forecast_elements`. Your sensor bindings can stay. If you previously hid wind, explicitly set the relevant footer to `none`. The Weather station preset now changes appearance only.
+**Breaking change in 0.4.1.** Copy your YAML before upgrading. Old extra rows no longer render. Remove extra keys and wind components from `now_elements` and `forecast_elements`. Your sensor bindings can stay. If you previously hid wind, explicitly set the relevant footer to `none`. The Weather station preset now changes appearance only.
 
 1. In **Weather → General**, choose the main provider and the number of days. Leave the provider blank for station-only use.
-2. Choose **NOW** or **Forecasts → Tile elements** to set the fixed display. Expand rows to edit sensors and fallback, even when unchecked.
+2. Under **Weather → Entities**, select **NOW** or **Forecasts**, then **Tile choices** to set the fixed display. Expand rows to edit sensors and fallback, even when unchecked.
 3. Open **Footer choices**. Check the readings to offer, then choose **Default footer**. Use short labels for small screens. Wind groups direction, speed and gust. Each component has its own source.
 4. Tap a footer on the dashboard. The picker only selects readings with values on the tapped tile. Shared choices change both groups. A forecast-only choice changes all forecast days, preserving NOW. A NOW-only choice leaves the forecast alone. Selecting a disabled or missing counterpart is never required. Changes last until the card reloads or its configuration changes.
 
@@ -26,7 +26,7 @@ If a selected reading is missing on one day, that date stays empty or shows a ta
 
 ## Custom forecast sensors
 
-**Adding one measurement?** Keep your normal weather provider. Use **Weather → Forecasts → Footer choices → Add a custom sensor**. Choose a sensor, optionally name it, then select it as the default or tap a forecast footer. A custom measurement needs existing forecast days.
+**Adding one measurement?** Keep your normal weather provider. Use **Weather → Entities → Forecasts → Footer choices → Add a custom sensor**. Choose a sensor, optionally name it, then select it as the default or tap a forecast footer. A custom measurement needs existing forecast days.
 
 The sensor can have a state of `ready`. In Developer Tools → States, check its **attributes** for a real list like this. Dates below are examples.
 
@@ -187,7 +187,7 @@ A percentage is the probability of precipitation. The amount is the predicted ac
 
 ### More station readings
 
-Use **Weather → NOW → Footer choices** to edit these sources. You can change a sensor without displaying it.
+Use **Weather → Entities → NOW → Footer choices** to edit these sources. You can change a sensor without displaying it.
 
 | Measurement | Sensor setting | Element key |
 | --- | --- | --- |
@@ -231,8 +231,35 @@ Changing the profile language leaves the system measurement units, selected sens
 - The fallback checkbox appears only with an override and a corresponding provider value. For NOW set `now_fallback: {temperature: false}` to prevent provider substitution for temperature. A valid but old reading can still show its stale marker. Sensor-only values become blank if unavailable.
 - Under Forecasts, choose a day before setting an override. Day 0 means today, day 1 means tomorrow, and so on. Use sensors that advance with the forecast. An override replaces just one field of an existing dated forecast. Forecast visibility, labels and fallback policy apply across all days. The icon and condition share the `condition` source.
 - Additional scalar attributes appear when supplied. Set labels with `now_labels` or `forecast_labels`. Map provider extras under `attribute_sensors` by their `attr:` key. Use **Add a custom sensor** on NOW for an unrelated station reading. Omit its name to inherit the friendly name.
-- `precipitation_mode` is `smart` on new picker cards and `always` when omitted for compatibility. Uncheck the element for Off. Smart shows a supplied probability above 10% or for hail, lightning, lightning with rain, pouring, rain, snow or mixed snow and rain. A missing probability stays blank. No droplet is added.
-- **Appearance → Footer styling → Range graphic** accepts `range_position` values `body`, `divider`, `wind` or `off`. Omit it to follow the preset. Divider places the low-to-high bar immediately above the footer in place of the line. A missing endpoint suppresses the bar. NOW uses observed extremes and marks the current temperature. For a wind footer, `wind` draws the interval from sustained speed to gust on a shared scale starting at zero. Both measurements must be present, in convertible units and the gust must exceed the sustained speed. Otherwise the usual divider remains. Icon size ranges from 17 to 36 px with 27 px as the starting value. Sizes scale with the tile.
+- **Weather → Entities → Forecasts → Tile choices → Precipitation chance** controls forecast percentages. `precipitation_mode` defaults to `smart` even when omitted. Smart shows 10% and above, plus smaller positive values for hail, lightning, thunderstorms with rain, pouring, rain, snow or mixed rain and snow. Zero and missing values stay hidden. `always` includes reported zeros. `off` suppresses forecast chance throughout. The same filter applies to Footer choices. The separate checkboxes control where a reading is offered. NOW rain totals and forecast amounts are independent.
+- **Appearance → Range graphic** accepts `range_position` values `body`, `divider`, `wind` or `off`. Omit it to follow the preset. Divider places the low-to-high bar immediately above the footer in place of the line. A missing endpoint suppresses the bar. NOW uses observed extremes and marks the current temperature. For a wind footer, `wind` draws the interval from sustained speed to gust on a shared scale starting at zero. Both measurements must be present, in convertible units and the gust must exceed the sustained speed. Otherwise the usual divider remains. Icon size ranges from 17 to 36 px with 27 px as the starting value. Sizes scale with the tile.
+
+## Temperature Accents
+
+Select **Appearance → Temperature Accents** or set `preset: temperature`. Keep the color cue on the outline and the temperature bar. The numbers and backgrounds retain the preset or theme styling.
+
+NOW uses the current temperature. Forecasts compare the **unrounded** high and low after applying any TODAY corrections. The value farther from 65°F wins, with the high winning exact ties. A single available extreme can still color the outline. A missing temperature has no temperature accent. For example, 90° and 25° produces a cold outline because the low is 40° below 65°, while the high is only 25° above it.
+
+Every temperature bar uses the same fixed bands across all presets. A bar requires both endpoints, including daily station observations on NOW. Hide the labels if you like. All visible days share a scale, and a dot shows the current reading on NOW. Setting `range_position: off` keeps just the outline on Temperature Accents. The wind divider keeps its own styling.
+
+Units follow Home Assistant. Band limits below are inclusive upper bounds in Fahrenheit. Equivalent temperatures keep the same colors in Celsius.
+
+| Up to | Band | Accent |
+| ---: | --- | --- |
+| -25°F | Extreme cold | `#FFB8EE` |
+| -18°F | Severe cold | `#D69BFF` |
+| 0°F | Very cold | `#998AFF` |
+| 20°F | Frigid | `#548FFF` |
+| 32°F | Cold | `#40C5FF` |
+| 45°F | Chilly | `#96F1FF` |
+| 60°F | Cool | `#45D3BA` |
+| 72°F | Mild | `#96DB72` |
+| 82°F | Warm | `#FFDA59` |
+| 92°F | Hot | `#FF983D` |
+| 105°F | Very hot | `#FF534C` |
+| Above 105°F | Extreme heat | `#F73891` |
+
+The palette adapts the progression in the [proposed 2018 NWS temperature curve documented by Herbie](https://herbie.readthedocs.io/en/2026.9.0/_modules/herbie/paint.html#NWSTemperature) to small tiles. The bands are custom display categories and carry no official warning meaning.
 
 ## Appearance
 
@@ -257,6 +284,7 @@ The Dimensional set covers all 15 standard conditions. Exceptional uses a warnin
 | `gold` | Navy tiles with gold icons and trim. |
 | `contrast` | A white NOW tile and black forecast tiles. |
 | `clear` | A transparent layout with icons and readings. |
+| `temperature` | Temperature-colored outline and daily range bar. |
 | `range` | Daily low-to-high bars on a shared scale. The dot marks the current temperature when the measured range is present. |
 | `station` | Compact navy styling for a station dashboard. |
 
@@ -283,5 +311,5 @@ Selecting a preset replaces style overrides and keeps sources, navigation and la
 ## Troubleshooting
 
 - **Forecast missing** Check that your provider supports daily forecasts, the selected days include data and at least one forecast reading is enabled.
-- **Unexpected temperature** Open Weather → View all sources, check sensor freshness and units, then check Daily observations for TODAY’s corrections.
-- **Old editor** Reload the dashboard and check for duplicate production resources. In the browser console, `customElements.get("weather-tiles-card")?.version` should return `0.4.0`.
+- **Unexpected temperature** Open Weather → Entities → View all sources, check sensor freshness and units, then check Daily observations for TODAY’s corrections.
+- **Old editor** Reload the dashboard and check for duplicate production resources. In the browser console, `customElements.get("weather-tiles-card")?.version` should return `0.4.1`.

@@ -30,14 +30,14 @@ test("strict mode leaves only failed station readings blank",()=>{
  const t=run({...c,now_fallback:{temperature:false}}).tiles[0];
  assert.equal(t.high,null);assert.equal(t.choices.find(x=>x.id==="humidity").value,"0%");
 });
-test("new card smart threshold, legacy always, missing and storm conditions",()=>{
+test("new card smart threshold, explicit always, missing and storm conditions",()=>{
  const c=WeatherTilesCard.getStubConfig({states:{}});
  assert.equal(c.precipitation_mode,"smart");
  const chance=(condition,p,mode="smart")=>run({precipitation_mode:mode},{},[{...feed[0],condition,precipitation_probability:p}]).tiles[1].precip;
  assert.equal(run().tiles[1].precip,"10%");
- assert.equal(chance("windy",10),"");assert.equal(chance("sunny",11),"11%");
+ assert.equal(chance("windy",10),"10%");assert.equal(chance("sunny",11),"11%");
  for(const k of ["hail","lightning","lightning-rainy","pouring","rainy","snowy","snowy-rainy"]){
-  assert.equal(chance(k,0),"0%");assert.equal(chance(k,null),"");assert.equal(chance(k,20,"off"),"");
+  assert.equal(chance(k,0),"");assert.equal(chance(k,0,"always"),"0%");assert.equal(chance(k,3),"3%");assert.equal(chance(k,null),"");assert.equal(chance(k,20,"off"),"");
  }
 });
 test("daily sensor overrides convert only the selected field and day",()=>{

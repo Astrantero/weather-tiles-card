@@ -111,6 +111,7 @@ const APPEARANCE=SCHEMA_SPEC.filter(g=>["colors","foreground","typography","icon
 const PRESETS={
   signature: {},
   range: {"now_color":[0,103,160],"forecast_color":[10,37,76]},
+  temperature: {now_color:[0,86,145],forecast_color:[9,36,79],border_width:3},
   minimal: {"now_color":[213,237,255],"forecast_color":[241,244,249],"gradient_strength":0,"temperature_weight":"500","divider_opacity":0,"corner_radius":6},
   daylight: {"now_color":[212,239,255],"forecast_color":[11,50,95],"gradient_strength":70},
   gold: {"now_color":[7,26,64],"forecast_color":[11,33,72],"border_width":1,"gradient_strength":10},

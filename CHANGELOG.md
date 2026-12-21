@@ -1,5 +1,13 @@
 # Release notes
 
+## v0.4.1 · Temperature Accents and simpler setup
+
+- Choose Temperature Accents for a temperature-colored outline and range bar. Compare the full daily span even with hidden temperature labels.
+- Find **Range graphic** directly under Appearance. Add temperature bars to any preset or keep the wind divider.
+- Smart forecast chance now includes 10%, hides reported zeros, and applies to footers. **Upgrade note** Cards without an explicit precipitation mode now use Smart. Choose Always to retain reported zeros. Explicit Always and Off are preserved.
+- Open **Weather → Entities**. Select NOW or Forecasts, then Tile choices or Footer choices. Expand any row to edit its sources.
+- Existing saved presets remain in place. Temperature bars adopt the new scale. The card type and resource filename are unchanged.
+
 ## v0.4.0 · Interactive footers
 
 - **Breaking change** Extra rows are retired. Each tile has one optional footer. Review NOW and forecast defaults when upgrading. Wind stays together. Select No footer to hide it.

@@ -93,7 +93,7 @@ test("invalid, unavailable, stale and recovered readings fall back independently
  assert.equal(render(opts,sensors).current.sources.pressure.source,entity);
 });
 test("complete daily row supports all optional fields, day/night, extras and zero precipitation chance",()=>{
- const opts={show_current:false,forecast_elements:[...FUTURE_DETAILS,"attr:solar_flux","high","low","condition","wind","wind_bearing","wind_speed","wind_gust","precipitation_probability"]};
+ const opts={precipitation_mode:"always",show_current:false,forecast_elements:[...FUTURE_DETAILS,"attr:solar_flux","high","low","condition","wind","wind_bearing","wind_speed","wind_gust","precipitation_probability"]};
  const [t]=render(opts).tiles;
  assert.deepEqual([t.high,t.low,t.condition,t.wind,t.precip],[43,27,"Cloudy","E 8G18 mph","0%"]);
  assert.deepEqual(t.choices.filter(o=>!["wind","condition","precipitation_probability"].includes(o.id)).map(o=>[o.label,o.value]),[["Feels","41°"],["Humidity","67%"],["Dew pt","39°"],["Pressure","1002 hPa"],["Cloud","0%"],["UV","2"],["Precip","0.15″"],["Vis.","12 mi"],["Ozone","300 DU"],["Time","12:00"],["Period","Night"],["Solar flux","0 W/m²"]]);

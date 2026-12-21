@@ -56,4 +56,13 @@ summary>small{margin-inline-start:12px}
 #readings small{display:block;overflow-wrap:anywhere}
 .wx-entry>small:first-of-type{margin-inline-start:34px}
 .wx-entry .wide,.wx-entry ha-form,.wx-option select{margin:6px 0}
+
+#readings,.range-options{margin:12px 0;padding:12px;border:1px solid var(--rule);border-radius:15px;background:var(--paper)}
+.entity-heading{font-size:18px;font-weight:700;margin-bottom:3px}
+.choose.scope button,.choose.view button{min-height:42px;font-weight:600;white-space:normal;padding:8px 3px}
+.choose.scope [aria-pressed=true]{background:#073669;color:white;border-color:#168ecc;box-shadow:inset 0 -3px #ffd455}
+.choose.view [aria-pressed=true]{color:#052751;background:#cbeaff;border-color:#1386bf;box-shadow:inset 0 -3px #0978b5}
+.choose [aria-pressed=true]::before{content:"✓ ";font-weight:bold}
+.entity-status{margin:14px 0 3px;font-weight:700;font-size:15px}
+.range-options .wx-option{margin-top:0;font-weight:600}
 `;
