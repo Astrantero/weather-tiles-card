@@ -1,20 +1,18 @@
 function weatherLabel(v){
   return textValue(v) ? String(v).replace(/[_-]/g," ").replace(/^partlycloudy$/,"partly cloudy").replace(/^./,x=>x.toUpperCase()) : "";
 }
-function detailsFor(c,kind,data,units,tempUnit,meta={},format) {
-  const selected=fieldsFor(c,kind);
+function measurementChoices(kind,data,units,tempUnit,meta={},format) {
   const result=[];
-  for(const key of [...detailKeys(kind),...Array.from(selected).filter(k=>k.startsWith("attr:"))]) {
-    if(!selected.has(key))continue;
+  const extras=Object.keys(data).filter(extraKey).map(k=>"attr:"+k);
+  for(const key of [...detailKeys(kind),...extras]) {
     const custom=key.startsWith("attr:"), id=custom?key.slice(5):key;
-    if(custom && !extraKey(id))continue;
     if(id==="forecast_time"){
       const stamp=instant(data.datetime);
-      if(stamp!==null && format)result.push([format.t("short.forecast_time"),format.time(stamp)]);
+      if(stamp!==null && format)result.push(choice(format.t("short.forecast_time"),format.time(stamp),key));
       continue;
     }
     if(id==="is_daytime"){
-      if(typeof data.is_daytime==="boolean")result.push([format.t("short.is_daytime"),format.t(data.is_daytime?"tile.day":"tile.night")]);
+      if(typeof data.is_daytime==="boolean")result.push(choice(format.t("short.is_daytime"),format.t(data.is_daytime?"tile.day":"tile.night"),key));
       continue;
     }
     if(!hasOwn(data,id)||!textValue(data[id]))continue;
@@ -41,22 +39,22 @@ function detailsFor(c,kind,data,units,tempUnit,meta={},format) {
         if(typeof unit==="string"&&unit)display+=" "+unit;
       }
     }
-    result.push([custom?weatherLabel(id):format.t((knows("short."+id)?"short.":"reading.")+id),display.slice(0,128)]);
+    result.push(choice(custom?weatherLabel(id):format.t((knows("short."+id)?"short.":"reading.")+id),display.slice(0,128),key));
   }
   return result;
 }
-function visibleWind(raw,fields,src,target){
-  if(!fields.has("wind"))return "";
-  return windLabel({
-    wind_speed_unit:raw.wind_speed_unit,wind_gust_speed_unit:raw.wind_gust_speed_unit,
-    wind_speed:fields.has("wind_speed")?firstNumber(raw.wind_speed,raw.wind):null,
-    wind_gust_speed:fields.has("wind_gust")?firstNumber(raw.wind_gust_speed,raw.wind_gust):null,
-    wind_bearing:fields.has("wind_bearing")?compass(raw.wind_bearing)||compass(raw.wind_direction):null,
+function groupedWind(raw,src,target,format){
+  const value=windLabel({
+    wind_speed_unit:raw.wind_speed_override_unit||raw.wind_speed_unit,wind_gust_speed_unit:raw.wind_gust_speed_override_unit||raw.wind_gust_speed_unit||raw.wind_speed_unit||src,
+    wind_speed:firstNumber(raw.wind_speed,raw.wind),
+    wind_gust_speed:firstNumber(raw.wind_gust_speed,raw.wind_gust),
+    wind_bearing:compass(raw.wind_bearing)||compass(raw.wind_direction),
   },src,target);
+  return format.t.wind(value).replace(/\d+/g,d=>format.number(Number(d)));
 }
 function skyFields(fields,config,format,entity,value){
-  const skyLabel=value&&(fields.has("icon")||fields.has("condition"))?format.t.condition(value,entity):"";
-  const condition=fields.has("condition")?skyLabel:"";
+  const skyLabel=value?format.t.condition(value,entity):"";
+  const condition=hasOwn(ICONS,value)||value==="exceptional"?skyLabel:"";
   if(!fields.has("icon")||!value)return {condition,icon:""};
   const key=skyState(value);
   if(config.icon_style==="dimensional")return {condition,icon:"svg",sky:key,skyLabel};
@@ -69,7 +67,7 @@ const forecastDays = config => setting(config.forecast_days, 7, config.show_curr
 const FORECAST_KEYS = ["forecast_entity", "forecast_weather_entity", "entity"];
 const WATCHED = [...CURRENT_KEYS, "observation_time_entity", "forecast_entity",
   "forecast_weather_entity"];
-const configured = (config) => config && WATCHED.some((key) => config[key]);
+const configured = (config) => config && watchedIds(config).length>0;
 
 // Never infer attribute availability from the weather condition string.
 function observations(state, config, units, today, calendar, now, format) {
@@ -87,7 +85,7 @@ function observations(state, config, units, today, calendar, now, format) {
     const primary = (daily ? dayHelper(sensor, today, calendar) : available(sensor))
       ? convert(sensor.state, attrs.unit_of_measurement || unit) : null;
     const weatherDay = daily && [a.measurement_date, a.date, weatherTime].map((v) => calendar.keyForValue(v)).find(Boolean);
-    const fallback = daily && weatherDay !== today ? null : convert(raw, unit);
+    const fallback = (config[key+"_entity"] && config.now_fallback?.[key]===false) || (daily && weatherDay !== today) ? null : convert(raw, unit);
     // Daily extremes are valid for the home day even if unchanged for hours.
     const preferWeather = !daily && sensorTime !== null && weatherTime !== null &&
       deadline(sensorTime) <= now && deadline(weatherTime) > now;
@@ -114,24 +112,24 @@ function observations(state, config, units, today, calendar, now, format) {
   const tempUnit = a.temperature_unit || units.temperature;
   const windUnit = a.wind_speed_unit || units.wind;
   const high = choose("temperature", a.temperature, tempUnit, temp);
-  const observedHigh = choose("observed_high", firstNumber(a.observed_high, a.temperature_high_today), tempUnit, temp, true);
-  const observedLow = choose("observed_low", firstNumber(a.observed_low, a.temperature_low_today), tempUnit, temp, true);
-  const rain = choose("rain_today", firstNumber(a.rain_today, a.precipitation_today), a.precipitation_unit || units.rain,
+  const observedHigh = choose("observed_high", null, tempUnit, temp, true);
+  const observedLow = choose("observed_low", null, tempUnit, temp, true);
+  const rain = choose("rain_today", a.rain_today, a.precipitation_unit || units.rain,
     (v, u) => convertDistance(numeric(v), u, units.rain, RAIN_TO_IN), true);
   const condition = choose("condition", weather?.state, null, (v) => {
     const name = String(v ?? "").trim().toLowerCase();
     return hasOwn(ICONS, name) || name === "exceptional" ? name : null;
   });
   const windValues = {
-    wind_speed: choose("wind_speed", firstNumber(a.wind_speed, a.wind), windUnit, speed),
-    wind_gust_speed: choose("wind_gust", firstNumber(a.wind_gust_speed, a.wind_gust), a.wind_gust_speed_unit || windUnit, speed),
-    wind_bearing: choose("wind_bearing", compass(a.wind_bearing) || compass(a.wind_direction), "°",
+    wind_speed: choose("wind_speed", a.wind_speed, windUnit, speed),
+    wind_gust_speed: choose("wind_gust", a.wind_gust_speed, a.wind_gust_speed_unit || windUnit, speed),
+    wind_bearing: choose("wind_bearing", compass(a.wind_bearing), "°",
       (v, u) => ["°", "deg", "degrees", "degree", "°true"].includes(unitKey(u)) ? compass(v) || null : null),
   };
   const shown=fieldsFor(config,"now");
   windValues.wind_speed_unit=sources.wind_speed.unit;
   windValues.wind_gust_speed_unit=sources.wind_gust.unit;
-  const wind=format.t.wind(visibleWind(windValues,shown,units.wind,units.wind));
+  const wind=groupedWind(windValues,units.wind,units.wind,format);
   // Merge each detail independently. Never convert a sensor in the provider's
   // unit after it has already been converted to the dashboard unit.
   const merged={...a};
@@ -146,32 +144,41 @@ function observations(state, config, units, today, calendar, now, format) {
     merged[id]=value;
     merged[id+"_unit"]=degreesField?units.temperature:amount?units.rain:
       sources[id].sensor?sensor.attributes?.unit_of_measurement||unit:unit;
-    if(value!==null){
-      const single=detailsFor({now_elements:[id]},"now",merged,units,units.temperature,{},format)[0];
-      sources[id].display=single?.[1];
-    }
   }
-  const details=detailsFor(config,"now",merged,units,tempUnit,{},format);
-  const extras=detailsFor({now_elements:[...shown].filter(k=>k.startsWith("attr:"))},"now",a,units,tempUnit,{},format);
-  if(extras.length)readings.details={source:config.entity,time:weatherTime,expires:deadline(weatherTime)};
-  const values = Object.entries(readings).filter(([k])=>k==="details"||k==="condition"&&shown.has("icon")||
-    shown.has(k)&&(!WINDS.includes(k)||shown.has("wind"))).map(([,r])=>r);
+  for(const key of Object.keys(config.attribute_sensors||{})){
+    if(!key.startsWith("attr:")||!extraKey(key.slice(5)))continue;
+    const id=key.slice(5),entity=config.attribute_sensors?.[key],sensor=state[entity];
+    if(available(sensor)){
+      merged[id]=sensor.state;merged[id+"_unit"]=sensor.attributes?.unit_of_measurement||"";
+      readings[key]={source:entity,time:instant(sensor.last_updated),expires:deadline(instant(sensor.last_updated))};
+    }else if(entity&&config.now_fallback?.[key]===false)delete merged[id];
+  }
+  const choices=measurementChoices("now",merged,units,units.temperature,{},format);
+  for(const item of choices){
+    if(sources[item.id])sources[item.id].display=item.value;
+    if(item.id.startsWith("attr:")&&!readings[item.id])readings[item.id]={source:config.entity,time:weatherTime,expires:deadline(weatherTime)};
+  }
+  for(const item of customChoices(config,"now",state,today,format)){
+    choices.push(item);
+    const source=item.id.slice(7),stamp=instant(state[source].last_updated);
+    readings[item.id]={source,time:stamp,expires:deadline(stamp)};
+  }
+  const footer=footerFor(config,"now");
+  const values=Object.entries(readings).filter(([k])=>shown.has(k)||k===footer||
+    (k==="condition"&&shown.has("icon"))||(footer==="wind"&&WINDS.includes(k))).map(([,v])=>v);
   const time = explicit ?? (shown.has("temperature")?readings.temperature?.time:null) ??
     (Math.max(0, ...values.map((r) => r.time || 0)) || readings.temperature?.time || null);
   const deadlines = [deadline(explicit), ...values.map((r) => r.expires)];
   sources.observation_time={value:time||null,source:explicit!==null?config.observation_time_entity:
       (readings.temperature?.time===time?readings.temperature.source:values.find(r=>r.time===time)?.source)||"",sensor:explicit!==null,
       reason:config.observation_time_entity&&explicit===null?format.t("reason.timestamp"):""};
-  return { high, observedHigh, observedLow, rain, condition, wind, readings, sources, details, extras, time: time || null,
+  return { high, observedHigh, observedLow, rain, condition, wind, windValues, readings, sources, choices, time: time || null,
     stale: deadlines.some((d) => d <= now), expires: Math.min(Infinity, ...deadlines.filter((d) => d > now)) };
 }
 
-function usableRow(row,config={}) {
-  return row && ([...fieldsFor(config,"forecast")].some(k=>
-    FUTURE_DETAILS.includes(k)&&numeric(row[k])!==null ||
-    k==="is_daytime"&&typeof row.is_daytime==="boolean" ||
-    k==="forecast_time"&&instant(row.datetime)!==null ||
-    k.startsWith("attr:")&&extraKey(k.slice(5))&&textValue(row[k.slice(5)])) || hasOwn(ICONS, row.condition) || row.condition === "exceptional" ||
+function usableRow(row) {
+  return row && (FUTURE_DETAILS.some(k=>numeric(row[k])!==null)||
+    typeof row.is_daytime==="boolean"||Object.keys(row).some(k=>extraKey(k)&&textValue(row[k])) || hasOwn(ICONS, row.condition) || row.condition === "exceptional" ||
     firstNumber(row.temperature, row.high, row.temperature_high, row.templow, row.low, row.temperature_low,
       row.wind_speed, row.wind, row.wind_gust_speed, row.wind_gust) !== null ||
     !!(compass(row.wind_bearing) || compass(row.wind_direction)) ||
@@ -199,20 +206,22 @@ export function weatherTiles(hass, config, forecast, now = Date.now()) {
     pressure:preferred.pressure,
     visibility:preferred.length,
   };
-  if (!configured(config)) return { tiles: [], temperatureUnit: units.temperature, hasForecast: false };
+  if (!configured(config)) return { tiles: [], temperatureUnit: units.temperature, hasForecast: false,units };
   const format = presentation(hass, zone);
   const steps = forecastDays(config);
   const map = new Map();
   for (const row of forecast?.rows || []) {
     const date = calendar.keyForValue(row?.datetime || row?.date, config.utc_midnight_is_date);
-    if (date && usableRow(row,config) && !map.has(date)) map.set(date, row);
+    if (date && usableRow(row) && !map.has(date)) map.set(date, row);
   }
   const current = observations(state, config, units, today, calendar, now, format);
   const { observedHigh, observedLow, time, rain, condition, wind, high, readings, expires: nextChange } = current;
   const temperature = (value, from) => convertTemperature(value, from || units.temperature, units.temperature);
   const tiles = [];
+  const intervals=new Map();
   const todayFields=fieldsFor(config,"now"), futureFields=fieldsFor(config,"forecast");
   if (config.show_current !== false) {
+    if(config.range_position==="wind")intervals.set("now",windInterval(current.windValues,units.wind,units.wind));
     const clock = time === null || config.show_time === false ? "" : format.time(time);
     let precip = "";
     if (rain !== null && units.rain === "in" && rain >= 0.01) precip = format.number(rain,2,2) + "″";
@@ -220,7 +229,8 @@ export function weatherTiles(hass, config, forecast, now = Date.now()) {
     tiles.push({
       key: "now", label: format.t.header("now"), stamp: clock, ...skyFields(todayFields,config,format,weather,condition || (config.condition_entity||config.entity ?
         (weather?.state==="unavailable"||state[config.condition_entity]?.state==="unavailable"||
-          !weather&&!state[config.condition_entity]?"unavailable":"unknown"):null)),details:current.details,
+          !weather&&!state[config.condition_entity]?"unavailable":"unknown"):null)),choices:current.choices,
+      rain:rain===null?"":format.number(rain,0,2)+" "+units.rain,
       high:todayFields.has("temperature")?high:null,low:todayFields.has("observed_low")?observedLow:null,
       observedHigh:todayFields.has("observed_high")?observedHigh:null,
       precip:todayFields.has("rain_today")?precip:"",wind,readings,current:true,
@@ -238,29 +248,31 @@ export function weatherTiles(hass, config, forecast, now = Date.now()) {
     const key = date.toISOString().slice(0, 10);
     const row = map.get(key);
     if (!row && (i > 0 || !FORECAST_KEYS.some((k) => config[k]) || (!useHigh && !useLow))) continue;
-    const data = row || {};
+    const {data}=dailyData(row||{},config,i,state,units,{...attrs,...forecast?.meta,temperature_unit:forecast?.temperatureUnit||forecast?.meta?.temperature_unit||attrs.temperature_unit,wind_speed_unit:forecast?.windUnit||forecast?.meta?.wind_speed_unit||attrs.wind_speed_unit});
     const source = data.temperature_unit || forecast?.temperatureUnit || forecast?.meta?.temperature_unit || attrs.temperature_unit;
-    let high = temperature(firstNumber(data.temperature, data.high, data.temperature_high), source);
+    let high = temperature(firstNumber(data.temperature, data.high, data.temperature_high), data.temperature_override_unit||source);
     if (i === 0 && useHigh && (high === null || observedHigh > high)) high = observedHigh;
-    let low = temperature(firstNumber(data.templow, data.low, data.temperature_low), source);
+    let low = temperature(firstNumber(data.templow, data.low, data.temperature_low), data.templow_override_unit||source);
     if (i === 0 && useLow && (low === null || observedLow < low)) low = observedLow;
+    if(config.range_position==="wind")intervals.set(key,windInterval(data,forecast?.windUnit||attrs.wind_speed_unit||units.wind,units.wind));
     const pop = firstNumber(data.precipitation_probability, data.precip_probability, data.pop);
     tiles.push({
       key, label: i === 0 ? format.t.header("today") : format.weekday(date),
       stamp: config.show_dates === false ? "" : format.date(date), ...skyFields(futureFields,config,format,state[config.forecast_weather_entity]||weather,data.condition),
-      details:detailsFor(config,"forecast",data,units,source||units.temperature,forecast?.meta||attrs,format),
+      choices:[...measurementChoices("forecast",data,units,source||units.temperature,forecast?.meta||attrs,format),
+        ...customChoices(config,"forecast",state,key,format)],
+      chance:pop!==null&&pop>=0&&pop<=100?format.number(Math.round(pop))+"%":"",
       high:futureFields.has("high")?high:null, low:futureFields.has("low")?low:null,
-      precip: futureFields.has("precipitation_probability") && pop !== null && pop >= 0 && pop <= 100 ? format.number(Math.round(pop)) + "%" : "",
-      wind: visibleWind(data, futureFields, forecast?.windUnit || attrs.wind_speed_unit || units.wind, units.wind),
+      precip: futureFields.has("precipitation_probability") && pop !== null && pop >= 0 && pop <= 100 && config.precipitation_mode!=="off" && (config.precipitation_mode!=="smart"||pop>10||precipitationSkies.has(data.condition)) ? format.number(Math.round(pop)) + "%" : "",
+      wind: groupedWind(data,forecast?.windUnit||attrs.wind_speed_unit||units.wind,units.wind,format),
       stale: now >= expires, expires,
       path: i === 0 ? config.today_path : config.forecast_path,
     });
   }
-  for(const tile of tiles){
-    if(tile.wind)tile.wind=(tile.current ? tile.wind : format.t.wind(tile.wind)).replace(/\d+/g,digits=>format.number(Number(digits)));
-  }
-  const visible=tiles.filter(t=>t.high!==null||t.low!==null||t.observedHigh!=null||t.wind||t.icon||t.condition||t.precip||t.details.length);
-  if(preset(config)==="range"){
+  for(const tile of tiles)finishTile(tile,config,format);
+  resolveFooters(tiles);
+  const visible=tiles.filter(t=>t.high!==null||t.low!==null||t.observedHigh!=null||t.footer||t.icon||t.precip);
+  if(config.range_position==="divider"||config.range_position==="body"||(!config.range_position&&preset(config)==="range")){
     const numbers=visible.flatMap(t=>[t.high,t.low,t.observedHigh]).filter(Number.isFinite);
     const start=Math.min(...numbers)-2,span=Math.max(...numbers)+2-start;
     const pos=v=>Math.round((v-start)/span*100);
@@ -268,6 +280,17 @@ export function weatherTiles(hass, config, forecast, now = Date.now()) {
       const top=t.current?t.observedHigh:t.high;
       if(Number.isFinite(top)&&Number.isFinite(t.low)&&top>=t.low)
         t.range={left:pos(t.low),width:Math.max(1,pos(top)-pos(t.low)),dot:t.current&&t.high!==null?pos(t.high):null};
+    }
+  }
+  if(config.range_position==="wind"){
+    const peak=Math.max(1,...visible.map(t=>intervals.get(t.key)?.gust||0));
+    for(const tile of visible){
+      const interval=intervals.get(tile.key);
+      if(tile.selected!=="wind"||!interval)continue;
+      const {speed,gust}=interval;
+      tile.range={left:100*speed/peak,width:100*(gust-speed)/peak,dot:null};
+      tile.rangeLabel=format.t("wx.interval",{speed:format.number(speed,0,1),gust:format.number(gust,0,1),unit:units.wind});
+
     }
   }
   return {tiles:visible, temperatureUnit:units.temperature,hasForecast:map.size>0,current,units,format};

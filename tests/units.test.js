@@ -20,17 +20,17 @@ test("US observations and forecast convert to metric with a German number profil
  assert.equal(tiles[0].precip,"25,4 mm");
  for(const t of tiles){
    assert.equal(t.high,20);assert.equal(t.wind,"16 km/h");
-   assert.ok(t.details.some(([k,v])=>k==="Pressure"&&v==="1.013,2 hPa"));
-   assert.ok(t.details.some(([k,v])=>v==="16,09 km"));
+   assert.ok(t.choices.some(({label:k,value:v})=>k==="Pressure"&&v==="1.013,2 hPa"));
+   assert.ok(t.choices.some(({label:k,value:v})=>v==="16,09 km"));
  }
 });
 test("metric weather can display in US customary units",()=>{
  const {tiles}=run(metricData,us);
  for(const t of tiles){
    assert.equal(t.high,68);assert.equal(t.wind,"10 mph");
-   assert.ok(t.details.some(([k,v])=>v==="29.92 inHg"));
-   assert.ok(t.details.some(([k,v])=>v==="10 mi"));
-   assert.ok(t.details.some(([k,v])=>v==="1.00″"));
+   assert.ok(t.choices.some(({label:k,value:v})=>v==="29.92 inHg"));
+   assert.ok(t.choices.some(({label:k,value:v})=>v==="10 mi"));
+   assert.ok(t.choices.some(({label:k,value:v})=>v==="1.00″"));
  }
 });
 test("mixed systems respect explicit precipitation and wind, regardless of distance",()=>{

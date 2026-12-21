@@ -45,4 +45,15 @@ input[type=checkbox]{-webkit-appearance:none;flex-shrink:0}
 .reading>div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px}
 .reading span{font-size:12px;color:var(--primary-color,#0872a4);font-weight:600}
 summary>small{margin-inline-start:12px}
+
+.wx-entry{padding:8px 5px;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+.wx-entry .line button{flex:1;text-align:start;padding:4px;color:var(--ink)}
+.wx-entry .line button[aria-expanded]:after{content:"+";float:right}
+.wx-entry .line button[aria-expanded=true]:after{content:"−"}
+.wx-entry input[type=checkbox]{appearance:auto;-webkit-appearance:checkbox;width:19px;height:19px;padding:0;vertical-align:middle}
+.wx-entry input[type=checkbox]:before{display:none}
+.wx-option{display:block;margin:12px 0}
+#readings small{display:block;overflow-wrap:anywhere}
+.wx-entry>small:first-of-type{margin-inline-start:34px}
+.wx-entry .wide,.wx-entry ha-form,.wx-option select{margin:6px 0}
 `;

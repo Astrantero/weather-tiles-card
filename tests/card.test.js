@@ -74,7 +74,7 @@ test("registers the exact download in the card picker and provides a normal edit
   }).entity, "weather.primary");
   const form = WeatherTilesCard.getConfigForm();
   const groups = form.schema.filter((item) => item.type === "expandable");
-  assert.deepEqual(groups.map((g) => g.title), ["Current conditions", "Forecast", "Layout", "Colors and gradients", "Text and icon colors", "Typography", "Weather icons", "Tile styling", "Wind footer", "Daily observations", "Navigation", "Advanced"]);
+  assert.deepEqual(groups.map((g) => g.title), ["Current conditions", "Forecast", "Layout", "Colors and gradients", "Text and icon colors", "Typography", "Weather icons", "Tile styling", "Footer", "Daily observations", "Navigation", "Advanced"]);
   assert.ok(groups.every((g) => g.flatten === true));
   const fields = form.schema.flatMap((item) => item.schema || [item]);
   const byName = Object.fromEntries(fields.map((f) => [f.name, f]));
@@ -136,7 +136,7 @@ test("subscribes to daily forecasts, fits on width changes and removes old subsc
   subscriptions[1].callback({ forecast });
   await wait();
   assert.equal(card._lastTileCount, 3);
-  assert.equal(card._rows.children[0].children[0].attributes.get("href"), "/home/current");
+  assert.equal(card._rows.children[0].children[0].innerHTML.match(/href="([^"]+)"/)?.[1], "/home/current");
 });
 
 test("reports a provider error and still renders NOW", async (t) => {
@@ -210,7 +210,7 @@ test("omits absent observations, never shows partial separators and keeps zeros"
   assert.match(html(), /High 60°/);
   card.setConfig({ ...config, observed_low_entity: "sensor.low", observed_high_entity: "sensor.high" });
   await wait();
-  assert.match(html(), /60°.*wx-slash.*0°/);
+  assert.match(html(), /H 60°.*L 0°/);
 });
 
 test("Sections sizing, height presets, custom bounds, gaps and masonry estimate", async (t) => {
@@ -295,7 +295,7 @@ test("v0.1.1 flat configuration keeps its observations, links and forecast sourc
   const card = mounted(t, config, hass);
   await wait();
   const tiles = card._rows.children[0].children;
-  assert.deepEqual(tiles.map((tile) => tile.attributes.get("href")), [config.now_path, config.today_path, config.forecast_path]);
+  assert.deepEqual(tiles.map((tile) => tile.innerHTML.match(/href="([^"]+)"/)?.[1]), [config.now_path, config.today_path, config.forecast_path]);
   assert.match(tiles[0].innerHTML, /1.5 mm/);
   assert.match(tiles[0].innerHTML, /60°.*26°/);
   assert.match(tiles[1].innerHTML, /wx-main">60°/);
@@ -457,15 +457,15 @@ test("NOW only skips forecasts, then releases a live feed when returning to zero
   assert.ok(card._status.hidden);
 });
 
-test("provider text is escaped and the footer and diagnostic details stay off a stripped-down tile",async t=>{
+test("provider text is escaped and the diagnostic details stay off a stripped-down tile",async t=>{
  const h=createHA();
  const w=h.states["weather.primary"];
  h.states["weather.primary"]={...w,attributes:{...w.attributes,wind_speed:9,station_note:'<img src=x onerror="bad()">'}};
- const card=mounted(t,{entity:"weather.primary",forecast_days:0,temperature_entity:"sensor.gone",now_elements:["temperature","attr:station_note"]},h);
+ const card=mounted(t,{entity:"weather.primary",forecast_days:0,now_footer:"attr:station_note",temperature_entity:"sensor.gone",now_elements:["temperature","attr:station_note"]},h);
  await wait();
  const markup=card._rows.children[0].children[0].innerHTML;
  assert.match(markup,/&lt;img/);
- assert.doesNotMatch(markup,/<img|sensor.gone|wx-wind|wx-sky/);
+ assert.doesNotMatch(markup,/<img|sensor.gone|wx-sky/);
  assert.match(markup,/wx-main">43°/);
 });
 test("a single forecast temperature is visually unlabeled and has an accessible description",async t=>{

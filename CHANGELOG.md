@@ -1,5 +1,21 @@
 # Release notes
 
+## v0.4.0 · Interactive footers
+
+- **Breaking change** Extra rows are retired. Each tile has one optional footer. Review NOW and forecast defaults when upgrading. Wind stays together. Select No footer to hide it.
+- Tap a footer to select an available reading. Compare the same measurement across all forecast days and NOW when supported. Reloading restores your defaults.
+- Edit every source in Weather, including unchecked readings. Configure custom sensors and optional shared keys in the editor.
+- Add custom daily measurements by calendar date. The configuration guide and examples/forecast.yaml cover both a single measurement and a complete daily forecast.
+- Presets control appearance independently of readings. Existing station bindings and TODAY adjustments remain available.
+
+## v0.3.5 · Weather editor and aligned tiles
+
+- Pick the primary provider in Weather → General. Control visibility, sensor overrides, individual fallback and source inspection in Weather → NOW or Forecasts. Add named custom NOW sensors and set per-day forecast overrides.
+- Align matching rows across tiles. NOW shows H and L together or High or Low alone. Daily extremes now require station sensors. If you previously relied on unofficial high or low attributes, configure daily sensors when upgrading.
+- New cards from the picker use Smart precipitation. Saved cards retain Always unless changed. No probability symbol is added.
+- Choose independent footers and a temperature or speed-to-gust range divider. Try the second preset, Daily Temperature Range, with the independent Home Assistant theme tile. Increase icon size up to 36 px.
+- Update the visual guide and examples. The production filename and card type are unchanged.
+
 ## v0.3.4 · Local units, number formats and language support
 
 - Use available Home Assistant translations for weather conditions, headings and wind directions. English fills gaps. Long headings can place the date or time on a second line.

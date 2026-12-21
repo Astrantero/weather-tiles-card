@@ -193,12 +193,12 @@ test("fresh fallback wins over stale, both stale retain the preferred temperatur
   assert.equal(mixed({...opts,now_stale_minutes:0},sensors).high,8);
 });
 
-test("daily weather attributes require today's date, even with an unavailable condition", () => {
+test("daily extremes always require station sensors", () => {
   const attrs={...weather.attributes,observed_high:63,temperature_low_today:10,rain_today:0.3};
   const obj={...weather,attributes:attrs,state:"unavailable"};
   const tile=mixed({},{"weather.home":obj});
-  assert.equal(tile.observedHigh,63);
-  assert.equal(tile.low,10);
+  assert.equal(tile.observedHigh,null);
+  assert.equal(tile.low,null);
   assert.equal(tile.precip,"0.30″");
   attrs.measurement_date="2026-12-30";
   assert.equal(mixed({},{"weather.home":obj}).observedHigh,null);
@@ -232,19 +232,19 @@ test("low and high adjustments are independent of NOW visibility and each other"
  assert.equal(render({adjust_low:false})[1].low,26);
  assert.equal(render({adjust_high:false})[1].high,48);
 });
-test("selecting individual wind components and suppressing the footer",()=>{
+test("wind stays grouped and the whole footer can be hidden",()=>{
  const a=weatherTiles(hass,{...config,now_elements:["wind","wind_speed"],forecast_elements:["low"]},{rows},now).tiles;
- assert.equal(a[0].wind,"12 mph");
+ assert.equal(a[0].footer,"WNW 12G21 mph");
  assert.equal(a[0].icon,"");assert.equal(a[1].high,null);assert.equal(a[1].low,26);
- const b=weatherTiles(hass,{...config,now_elements:["wind","wind_gust"],forecast_elements:[]},{rows},now).tiles;
- assert.equal(b[0].wind,"G21 mph");assert.equal(b.length,1);
+ const b=weatherTiles(hass,{...config,now_footer:"none",forecast_footer:"none",forecast_elements:[]},{rows},now).tiles;
+ assert.equal(b[0].footer,"");assert.equal(b.length,1);
 });
 test("attribute-only observations and forecasts include zeros and convert units",()=>{
  const data={...hass,states:{"weather.home":{state:"unavailable",attributes:{temperature_unit:"°C",humidity:0,apparent_temperature:10,solar:0,solar_unit:"W"}}}};
  const c={...config,now_elements:["apparent_temperature","humidity","attr:solar"],forecast_elements:["uv_index","precipitation"]};
  const result=weatherTiles(data,c,{rows:[{date:"2026-12-31",uv_index:0,precipitation:25.4,precipitation_unit:"mm"}]},now);
- assert.deepEqual(result.tiles[0].details,[["Feels","50°"],["Humidity","0%"],["Solar","0 W"]]);
- assert.deepEqual(result.tiles[1].details,[["UV","0"],["Precip","1.00″"]]);
+ assert.deepEqual(result.tiles[0].choices.map(o=>[o.label,o.value]),[["Feels","50°"],["Humidity","0%"],["Solar","0 W"]]);
+ assert.deepEqual(result.tiles[1].choices.map(o=>[o.label,o.value]),[["UV","0"],["Precip","1.00″"]]);
 });
 test("source explanation covers unavailable, stale, invalid and recovered readings",()=>{
  const c={...config,temperature_entity:"sensor.t"};
@@ -258,6 +258,6 @@ test("the ranges share a scale and station fields can be individually hidden",()
  assert.ok(today.range.left>tomorrow.range.left);
  assert.ok(today.range.width>0);
  const sample={rows:[{...rows[0],humidity:44}]};
- assert.deepEqual(weatherTiles(hass,{...config,preset:"station"},sample,now).tiles[1].details,[["Humidity","44%"]]);
- assert.deepEqual(weatherTiles(hass,{...config,preset:"station",forecast_elements:["high"]},sample,now).tiles[1].details,[]);
+ assert.ok(weatherTiles(hass,{...config,preset:"station"},sample,now).tiles[1].choices.some(o=>o.value==="44%"));
+ assert.ok(!weatherTiles(hass,{...config,forecast_hidden:["humidity"]},sample,now).tiles[1].choices.some(o=>o.id==="humidity"));
 });

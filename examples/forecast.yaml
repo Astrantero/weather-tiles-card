@@ -1,0 +1,31 @@
+# Home Assistant configuration example with simulated weather.
+# Merge these sensors into an existing template section if one exists.
+# Use either or both sensors. Replace the fixed readings with real data before daily use.
+template:
+  - sensor:
+      - name: Garden snow forecast
+        unique_id: astrantero_demo_garden_snow
+        state: "ready"
+        attributes:
+          daily: >-
+            {{ [
+              dict(date=now().date().isoformat(), value=2, unit='in'),
+              dict(date=(now().date() + timedelta(days=1)).isoformat(), value=0, unit='in')
+            ] }}
+      - name: Garden daily weather
+        unique_id: astrantero_demo_garden_daily
+        state: "ready"
+        attributes:
+          temperature_unit: "°F"
+          wind_speed_unit: "mph"
+          precipitation_unit: "in"
+          daily: >-
+            {{ [
+              dict(date=now().date().isoformat(), temperature=38, templow=21,
+                   condition='snowy', precipitation_probability=70, wind_speed=8,
+                   wind_bearing='NW', wind_gust_speed=15, humidity=75),
+              dict(date=(now().date() + timedelta(days=1)).isoformat(),
+                   temperature=44, templow=27, condition='sunny',
+                   precipitation_probability=0, wind_speed=4,
+                   wind_bearing='W', wind_gust_speed=9, humidity=52)
+            ] }}

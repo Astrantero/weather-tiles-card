@@ -13,7 +13,7 @@ export class WeatherTilesCard extends ELEMENT {
   static getStubConfig(hass) {
     const entities = Object.values(hass?.states || {}).filter((state) => state.entity_id?.startsWith("weather."));
     const entity = entities.find((state) => state.attributes?.supported_features & FORECAST_DAILY) ?? entities[0];
-    return { entity: entity?.entity_id || "", forecast_days: 7, minimum_card_width: 84, icon_style:"dimensional" };
+    return { entity: entity?.entity_id || "", forecast_days: 7, minimum_card_width: 84, icon_style:"dimensional", precipitation_mode:"smart" };
   }
 
   constructor() {
@@ -31,11 +31,23 @@ export class WeatherTilesCard extends ELEMENT {
     </ha-card>`;
     this._note = this.shadowRoot.getElementById("contrast-note");
     this._rows = this.shadowRoot.getElementById("rows");
+    this._selection={};
+    this._rows.addEventListener("click",event=>{
+      const button=event.target.closest?.("button.wx-wind");
+      if(!button)return;
+      event.stopPropagation();
+      openFooter(this,button.closest(".wx-tile").weatherKey);
+    });
     this._status = this.shadowRoot.getElementById("status");
   }
 
   setConfig(config) {
     if (!config || typeof config !== "object") throw new Error(localizer(this._hass)("error.config"));
+    if(!equal(config,this._saved)){
+      this._selection={};
+      this._dialog?.close();
+      this._saved={...config};
+    }
     this._config = { ...config };
     const look = appearance(config,localizer(this._hass));
     this._rows.className=[config.follow_theme===true?"theme":"",preset(config)==="clear"?"clear":""].join(" ");
@@ -69,8 +81,7 @@ export class WeatherTilesCard extends ELEMENT {
       // Reuse mounted nodes. The render signature includes the viewer language.
     }
     if (languageChanged || !previous || previous.config !== hass.config || previous.connection !== hass.connection ||
-        previous.themes !== hass.themes || previous.locale !== hass.locale || previous.language !== hass.language || WATCHED.some((key) => {
-      const id = this._config?.[key];
+        previous.themes !== hass.themes || previous.locale !== hass.locale || previous.language !== hass.language || watchedIds(this._config).some((id) => {
       return id && previous.states[id] !== hass.states[id];
     })) this._queueRender();
   }
@@ -98,6 +109,7 @@ export class WeatherTilesCard extends ELEMENT {
   }
 
   disconnectedCallback() {
+    this._dialog?.close();
     this._sky.disconnect();
     this._resize?.disconnect();
     this.ownerDocument.removeEventListener?.("visibilitychange", this._onVisible);
@@ -180,7 +192,7 @@ export class WeatherTilesCard extends ELEMENT {
     const end = Date.parse(today) + DAY_MS * forecastDays(config);
     const usable = (data) => data?.rows?.some((row) => {
       const key = calendar.keyForValue(row?.datetime || row?.date, config.utc_midnight_is_date);
-      return key && key >= today && Date.parse(key) < end && usableRow(row,config);
+      return key && key >= today && Date.parse(key) < end && usableRow(row);
     });
     const sensor = config.forecast_entity && sensorForecast(hass.states[config.forecast_entity]);
     let chosen = usable(sensor) ? sensor : undefined;
@@ -258,8 +270,10 @@ export class WeatherTilesCard extends ELEMENT {
     let wake = this._midnight;
     this._syncForecast(now);
     for (const feed of this._feeds.values()) if (feed.retryAt) wake = Math.min(wake, feed.retryAt);
-    const { tiles, temperatureUnit, hasForecast, format } = weatherTiles(hass, config, this._forecast, now);
-    this._expanded=Math.max(0,...tiles.map(t=>t.details.length*21+(t.range?16:0)+(t.condition?17:0)));
+    const { tiles, temperatureUnit, hasForecast, format } = weatherTiles(hass,{...config,...this._selection},this._forecast,now);
+    this._tiles=tiles;
+    const gap=this._gap,counts=balancedRows(tiles.length,this._width,this._minimumWidth,gap);
+    this._expanded=alignRows(tiles,counts)+Math.max(0,styleOptions(config).icon_size-27);
     this._rows.style.setProperty("--expanded",this._expanded+"px");
     // Keep links and unchanged icon nodes alive while temperatures or timestamps change.
     const cache = new Map();
@@ -270,13 +284,12 @@ export class WeatherTilesCard extends ELEMENT {
       const path = normalizedPath(tile.path);
       const element = prior?.signature === signature ? prior.element :
         tileElement(doc, tile, temperatureUnit, prior?.path === path ? prior?.element : undefined,format);
+      element.weatherKey=tile.key;
       cache.set(tile.key, { signature, element, path });
       return element;
     });
     this._tileCache = cache;
     this._lastTileCount = tiles.length;
-    const gap = this._gap;
-    const counts = balancedRows(tiles.length, this._width, this._minimumWidth, gap);
     const longest = Math.max(1, ...counts);
     const maxWidth = setting(config.maximum_card_width, WIDEST_TILE, this._minimumWidth, 360);
     const style = this._rows.style;

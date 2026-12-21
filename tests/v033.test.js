@@ -20,8 +20,8 @@ const render=(opts={},sensors={},row=daily,sky="cloudy")=>weatherTiles({
 test("old cards keep Classic by default and the picker selects Dimensional",()=>{
  assert.equal(WeatherTilesCard.getStubConfig({states:{}}).icon_style,"dimensional");
  assert.equal(render().tiles[0].icon,"mdi:weather-cloudy");
- assert.equal(render().tiles[0].details.length,0);
- assert.equal(render().tiles[1].details.length,0);
+ assert.ok(!("details" in render().tiles[0]));
+ assert.ok(!("details" in render().tiles[1]));
  assert.equal(render({entity:"",icon_style:"dimensional"}).tiles.length,0);
 });
 test("all supported skies map independently for current and forecast data",()=>{
@@ -73,16 +73,16 @@ test("every optional NOW field can come from a station alone and be hidden indep
   const id="sensor."+key,opts={entity:"",forecast_days:0,[key+"_entity"]:id,icon_style:"dimensional"};
   const sensors={[id]:record(v,{unit_of_measurement:u})};
   const {tiles,current}=render(opts,sensors);
-  assert.equal(tiles[0].details[0][1],expected,key);assert.equal(tiles[0].icon,"");
+  assert.equal(tiles[0].choices.find(o=>o.id===key)?.value,expected,key);assert.equal(tiles[0].icon,"");
   assert.equal(current.sources[key].source,id);assert.equal(current.sources[key].display,expected);
-  assert.equal(render({...opts,now_elements:[]},sensors).tiles.length,0);
+  assert.equal(render({...opts,now_footer:"none",now_elements:[]},sensors).tiles.length,0);
  }
 });
 test("invalid, unavailable, stale and recovered readings fall back independently",()=>{
  const opts={humidity_entity:"sensor.h",pressure_entity:"sensor.p",uv_index_entity:"sensor.uv",dew_point_entity:"sensor.dew"};
  const sensors={"sensor.h":record(101),"sensor.p":record("unknown"),"sensor.uv":record(0,{},75),"sensor.dew":record(2,{unit_of_measurement:"°C"})};
  const {current,tiles}=render(opts,sensors,daily,"unavailable");
- assert.deepEqual(tiles[0].details,[["Humidity","67%"],["Dew pt","36°"],["Pressure","1002 hPa"],["UV","2"]]);
+ assert.deepEqual(tiles[0].choices.filter(o=>["humidity","dew_point","pressure","uv_index"].includes(o.id)).map(o=>[o.label,o.value]),[["Humidity","67%"],["Dew pt","36°"],["Pressure","1002 hPa"],["UV","2"]]);
  assert.equal(current.sources.dew_point.source,"sensor.dew");
  assert.match(current.sources.pressure.reason,/unknown/);
  assert.match(current.sources.uv_index.reason,/stale/);
@@ -96,12 +96,12 @@ test("complete daily row supports all optional fields, day/night, extras and zer
  const opts={show_current:false,forecast_elements:[...FUTURE_DETAILS,"attr:solar_flux","high","low","condition","wind","wind_bearing","wind_speed","wind_gust","precipitation_probability"]};
  const [t]=render(opts).tiles;
  assert.deepEqual([t.high,t.low,t.condition,t.wind,t.precip],[43,27,"Cloudy","E 8G18 mph","0%"]);
- assert.deepEqual(t.details,[["Feels","41°"],["Humidity","67%"],["Dew pt","39°"],["Pressure","1002 hPa"],["Cloud","0%"],["UV","2"],["Precip","0.15″"],["Vis.","12 mi"],["Ozone","300 DU"],["Time","12:00"],["Period","Night"],["Solar flux","0 W/m²"]]);
- assert.equal(render({...opts,forecast_elements:["is_daytime"]},{},{datetime:daily.datetime,is_daytime:false}).tiles[0].details[0][1],"Night");
+ assert.deepEqual(t.choices.filter(o=>!["wind","condition","precipitation_probability"].includes(o.id)).map(o=>[o.label,o.value]),[["Feels","41°"],["Humidity","67%"],["Dew pt","39°"],["Pressure","1002 hPa"],["Cloud","0%"],["UV","2"],["Precip","0.15″"],["Vis.","12 mi"],["Ozone","300 DU"],["Time","12:00"],["Period","Night"],["Solar flux","0 W/m²"]]);
+ assert.equal(render({...opts,forecast_elements:["is_daytime"]},{},{datetime:daily.datetime,is_daytime:false}).tiles[0].choices.find(o=>o.id==="is_daytime").value,"Night");
 });
 test("stale marker follows visible station values without inheriting hidden provider freshness",()=>{
  const sensors={"sensor.h":record(0,{unit_of_measurement:"%"}),[entity]:record("unknown",provider,120)};
- const options={humidity_entity:"sensor.h",now_elements:["humidity"]};
+ const options={humidity_entity:"sensor.h",now_elements:[],now_footer:"humidity"};
  assert.equal(render(options,sensors).tiles[0].stale,false);
  sensors["sensor.h"]=record(20,{unit_of_measurement:"%"},140);
  assert.equal(render(options,sensors).tiles[0].stale,true);

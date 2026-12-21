@@ -6,8 +6,9 @@ class WeatherEditor extends ELEMENT {
     super();
     this.attachShadow({mode:"open"});
     this.tab = "Weather";
-    this.open = new Set(["general","age","now-group-0","forecast-group-0"]);
+    this.open = new Set(["general","age"]);
     this.kind="now";
+    this.page="footer";
     this.history = [];
     this.ages = {};
     this.pickers = [];
@@ -32,13 +33,13 @@ class WeatherEditor extends ELEMENT {
     }
     for (const picker of this.pickers) picker.hass = value;
     if (this.config && (switched||!this.ready) && value) this.render();
-    else if(this.ready&&value&&this.tab==="Sources")this.sourcesPanel();
-    else if(this.ready&&value&&this.tab==="Elements"){
-      const provider=value.states?.[this.config.entity];
-      const daily=value.states?.[this.config.forecast_entity]?.attributes?.daily;
-      const ids=this.kind==="now"?discover([provider?.attributes]):discover(Array.isArray(daily)?daily:[]);
-      if(!equal(ids,this.availableExtras)){this.availableExtras=ids;this.render()}
-      else this.watchExtras();
+    else if(this.ready&&value&&this.tab==="Weather"){
+      if(!value.states)return;
+      const refs=watchedIds(this.config).map(id=>value.states[id]);
+      if(refs.some((ref,i)=>this.refs?.[i]!==ref)||this.connection!==value.connection){
+        this.refs=refs;this.connection=value.connection;
+        this.updateReadings();
+      }
     }
   }
   setConfig(config) {
@@ -100,9 +101,6 @@ class WeatherEditor extends ELEMENT {
   edit(key, value, continuous = false) {
     const patch = { [key]:value };
     const v = this.values;
-    if(value && overrideKeys.includes(key) && Array.isArray(this.config.now_elements)){
-      patch.now_elements=[...new Set([...this.config.now_elements,key.slice(0,-7)])];
-    }
     if (key === "forecast_days" && value === 0 && !v.show_current) {
       patch.show_current = true;
       this.$("row-show_current").querySelector("input").checked = true;
@@ -128,8 +126,7 @@ class WeatherEditor extends ELEMENT {
   reset(list, title) {
     this.change(Object.fromEntries(list.map(k => [k,null])), "", this.t("action.restored",{name:title}));
   }
-  entity(box, key, field, title) {
-    const value = this.values[key];
+  entity(box,key,field,title,value=this.values[key],commit=id=>this.edit(key,id)){
     if (customElements.get("ha-form")) {
       const picker = document.createElement("ha-form");
       picker.hass = this._hass;
@@ -139,7 +136,7 @@ class WeatherEditor extends ELEMENT {
       picker.addEventListener("value-changed", event => {
         event.stopPropagation();
         const id = event.detail.value?.[key] || "";
-        if (id !== this.values[key]) this.edit(key, id);
+        if (id !== value) commit(id);
       });
       box.append(picker);
       this.pickers.push(picker);
@@ -160,7 +157,7 @@ class WeatherEditor extends ELEMENT {
         if (domains.includes(id.split(".")[0])) list.append(new Option(state.attributes?.friendly_name || id, id));
       }
     };
-    input.onchange = () => this.edit(key, input.value.trim());
+    input.onchange = () => commit(input.value.trim());
     box.append(input,list);
   }
   field(key) {
@@ -285,7 +282,7 @@ class WeatherEditor extends ELEMENT {
     if (this.tab === "Appearance") {
       const { vars, warnings } = appearance(this.config,this.t);
       this.$("note").textContent = warnings.join(" ");
-      this.$("all").disabled = !this.config.preset && !this.config.follow_theme && !styleKeys.some(changed) && !this.config.default_styles?.length;
+      this.$("all").disabled = !this.config.range_position && !this.config.preset && !this.config.follow_theme && !styleKeys.some(changed) && !this.config.default_styles?.length;
       for (const kind of ["now","forecast"]) {
         const sample = this.$("sample-"+kind);
         sample.style.background = vars[kind+"-bg"];
@@ -311,7 +308,7 @@ class WeatherEditor extends ELEMENT {
   watchExtras(){
     const hass=this._hass, c=this.config;
     const ids=[...new Set([c.forecast_weather_entity,c.entity].filter(Boolean))];
-    if(this.tab!=="Elements"||this.kind!=="forecast"||!ids.length||!hass.connection?.subscribeMessage){
+    if(this.tab!=="Weather"||this.kind!=="forecast"||!ids.length||!hass.connection?.subscribeMessage){
       this.stopPreview();
       return;
     }
@@ -322,7 +319,7 @@ class WeatherEditor extends ELEMENT {
     const end=Date.parse(today)+forecastDays(c)*DAY_MS;
     if(rows.some(row=>{
       const key=calendar.keyForValue(row?.datetime||row?.date,c.utc_midnight_is_date);
-      return key&&key>=today&&Date.parse(key)<end&&usableRow(row,c);
+      return key&&key>=today&&Date.parse(key)<end&&usableRow(row);
     })){
       this.stopPreview();
       return;
@@ -333,15 +330,14 @@ class WeatherEditor extends ELEMENT {
     const sub=this.pendingPreview={id:key,connection:hass.connection,keys:[]};
     const releases=[];
     sub.release=()=>Promise.allSettled(releases.map(fn=>Promise.resolve().then(fn)));
-    const fields=new Map();
+    const fields=sub.feeds=new Map();
     for(const id of ids){
       const flags=hass.states?.[id]?.attributes?.supported_features;
       if(typeof flags==="number"&&!(flags&FORECAST_DAILY))continue;
       Promise.resolve().then(()=>sub.closed?null:sub.connection.subscribeMessage(event=>{
         if(sub.closed)return;
-        fields.set(id,discover(Array.isArray(event?.forecast)?event.forecast:[]));
-        const next=[...new Set([...fields.values()].flat())].sort();
-        if(!equal(next,sub.keys)){sub.keys=next;this.render()}
+        const rows=Array.isArray(event?.forecast)?event.forecast:[];
+        if(!equal(rows,fields.get(id))){fields.set(id,rows);this.updateReadings()}
       },{type:"weather/subscribe_forecast",entity_id:id,forecast_type:"daily"}))
         .then(fn=>{if(sub.closed)return fn?.();if(typeof fn==="function")releases.push(fn)}).catch(()=>{});
     }
@@ -350,24 +346,22 @@ class WeatherEditor extends ELEMENT {
     if(!hasOwn(PRESETS,key))return;
     const patch=Object.fromEntries(styleKeys.filter(k=>!["icon_style","icon_motion","icon_contrast"].includes(k)).map(k=>[k,null]));
     patch.preset=key==="signature"?null:key;
-    if(key==="station"){
-      for(const kind of ["now","forecast"]){
-        const k=kind+"_elements";
-        if(Array.isArray(this.config[k]))patch[k]=[...new Set([...this.config[k],...STATION])];
-      }
-    }
     this.change(patch,"",this.t("action.applied",{preset:this.t("preset."+key)}));
   }
   appearancePanel(){
     const pane=this.$("panels");
-    pane.innerHTML=`<label class="switchline"><span>${html(this.t("editor.follow"))}<small>${html(this.t("editor.themeHelp"))}</small></span><input id="follow" type="checkbox"></label>
-      <div class="head">${html(this.t("editor.presets"))}</div>
+    pane.innerHTML=`      <div class="head">${html(this.t("editor.presets"))}</div>
       <small>${html(this.t("editor.presetHelp"))}</small>
       <div class="presets" id="presets"></div>
-      <small>${this.config.follow_theme?html(this.t("editor.themeOverride")):""}${html(this.t("editor.stationHelp"))}</small>`;
-    this.$("follow").checked=this.config.follow_theme===true;
-    this.$("follow").onchange=e=>this.change({follow_theme:e.target.checked||null});
-    for(const key of Object.keys(PRESETS)){
+      <small>${this.config.follow_theme?html(this.t("editor.themeOverride")):""}</small>`;
+    for(const key of [...Object.keys(PRESETS).slice(0,2),"theme",...Object.keys(PRESETS).slice(2)]){
+      if(key==="theme"){
+        const b=document.createElement("button");b.type="button";b.id="follow";
+        b.setAttribute("aria-pressed",String(this.config.follow_theme===true));
+        b.innerHTML=`<span style="background:var(--rule)">45°</span><span style="background:var(--badge);color:white">51°</span><b>${html(this.t("editor.follow"))}</b><small>${html(this.t("editor.themeHelp"))}</small>`;
+        b.onclick=()=>this.change({follow_theme:this.config.follow_theme?null:true});
+        this.$("presets").append(b);continue;
+      }
       const title=this.t("preset."+key),caption=this.t("caption."+key);
       const button=document.createElement("button");
       button.type="button";
@@ -386,92 +380,246 @@ class WeatherEditor extends ELEMENT {
       this.$("presets").append(button);
     }
   }
-  elementsPanel(){
-    const pane=this.$("panels"),kind=this.kind,now=kind==="now",c=this.config;
-    const field=kind+"_elements",clock=now?"show_time":"show_dates";
-    const selected=fieldsFor(c,kind);
-    pane.innerHTML=`<div class="choose"><button id="now-fields" type="button">${html(this.t.header("now"))}</button><button id="forecast-fields" type="button">${html(this.t("editor.forecasts"))}</button></div>
-    <small>${html(this.t("editor.elementHelp"))}</small>`;
-    for(const k of ["now","forecast"]){
-      const b=this.$(k+"-fields");
-      b.setAttribute("aria-pressed",String(kind===k));
-      b.onclick=()=>{this.kind=k;this.render()};
+  updateReadings(){
+    if(this.tab!=="Weather")return;
+    this.watchExtras();
+    const old=this.$("readings");
+    if(!old||!old.remove)return this.render();
+    if(old.querySelector("#custom-add")?.open||old.contains(this.shadowRoot.activeElement)&&this.shadowRoot.activeElement?.matches?.("ha-form,input[type=text],select")){
+      clearTimeout(this.sourceWake);this.sourceWake=setTimeout(()=>{if(this.isConnected)this.updateReadings()},1000);return;
     }
-    const states=this._hass.states||{};
-    const days=states[c.forecast_entity]?.attributes?.daily;
-    this.availableExtras=now?discover([states[c.entity]?.attributes]):discover(Array.isArray(days)?days:[]);
-    const keys=now?this.availableExtras:[...this.availableExtras,...(this.pendingPreview?.keys||[])];
-    const extras=new Set([...keys.map(k=>"attr:"+k),...[...selected].filter(k=>k.startsWith("attr:")&&extraKey(k.slice(5)))]);
-    const menus=[
-      [this.t("menu.main"),[clock,...BASE_FIELDS[kind].filter(k=>!WINDS.includes(k)),"condition"]],
-      [this.t("menu.wind"),WINDS],
-      [this.t("menu.extra"),[...detailKeys(kind)]],
-      [this.t("menu.provider"),[...extras]]
-    ];
-    for(const [i,[title,options]] of menus.entries()){
-      if(!options.length)continue;
-      const id=kind+"-group-"+i, section=document.createElement("details");
-      section.open=this.open.has(id);
-      section.ontoggle=()=>{if(section.isConnected)section.open?this.open.add(id):this.open.delete(id)};
-      const on=k=>k===clock?c[k]!==false:selected.has(k);
-      section.innerHTML=`<summary>${html(title)}<small>${options.filter(on).length} / ${options.length}</small></summary>`;
-      for(const key of options){
-        const label=document.createElement("label");
-        label.className="switchline";
-        const name=key===clock?(now?this.t("editor.clock"):this.t("editor.date")):(knows("reading."+key)?this.t("reading."+key):weatherLabel(key.slice(5)));
-        const box=document.createElement("input");
-        box.type="checkbox";box.id="field-"+key;box.checked=on(key);
-        box.disabled=key!=="wind"&&WINDS.includes(key)&&!selected.has("wind");
-        box.onchange=()=>{
-          if(key===clock)this.edit(key,box.checked);
-          else{
-            if(box.checked)selected.add(key);else selected.delete(key);
-            this.change({[field]:[...selected]});
-          }
-        };
-        label.textContent=name;
-        label.append(box);
-        section.append(label);
-      }
-      pane.append(section);
-    }
-    const reset=document.createElement("button");
-    reset.type="button";reset.textContent=this.t(now?"action.restoreNow":"action.restoreForecast");
-    reset.onclick=()=>this.reset([field,clock],this.t("tab.Elements"));
-    pane.append(reset);
+    this.pickers=this.pickers.filter(p=>!old.contains(p));
+    old.remove();this.weatherPanel();
   }
-  sourcesPanel(){
-    clearTimeout(this.sourceWake);
-    const pane=this.$("panels"), hass=this._hass;
-    const {current,units,format}=weatherTiles(hass,this.config,null);
-    if(!current){pane.textContent=this.t("source.empty");return}
-    const rows=[];
-    const item=(name,value,source,label,detail)=>{
-      rows.push(`<div class="reading"><div><strong>${html(name)} · ${html(value)}</strong><span>${html(label)}</span></div>
-        <small>${html(source||this.t("source.noReading"))}${detail?" · "+html(detail):""}</small></div>`);
-    };
-    for(const [key,entry] of Object.entries(current.sources)){
-      const {value,source,sensor,reason}=entry;
-      if(!source&&!reason&&!this.config[key+"_entity"]&&key!=="condition")continue;
-      let display=value==null?"—":value;
-      if(value!=null){
-        if(entry.display!=null)display=entry.display;
-        else if(key==="observation_time")display=presentation(hass,hass.config?.time_zone||"UTC").time(value);
-        else if(["temperature","observed_high","observed_low"].includes(key))display=degrees(value,format);
-        else if(["wind_speed","wind_gust"].includes(key))display=format.number(Math.round(value))+" "+(entry.unit||units.wind);
-        else if(key==="wind_bearing")display=format.t.wind(String(value));
-        else if(key==="rain_today")display=format.number(value,0,2)+" "+units.rain;
+  dropdown(box,id,label,choices,value,onchange){
+    const field=document.createElement("label");
+    field.className="wx-option";
+    field.textContent=label;
+    const input=document.createElement("select");
+    input.id=id;
+    for(const [k,v] of choices)input.add(new Option(v,k));
+    input.value=value;
+    input.onchange=()=>onchange(input.value);
+    field.append(input);box.append(field);
+  }
+  picker(box,key,value,onchange){
+    const title=this.t("wx.sensor");
+    const field={name:key,selector:{entity:{filter:[{domain:["sensor","input_number"]}]}}};
+    if(key==="custom_sensor"||key==="new_sensor")field.selector.entity.filter[0].domain="sensor";
+    this.entity(box,key,field,title,value,onchange);
+  }
+  previewFeed(){
+    const c=this.config,states=this._hass.states,cal=homeCalendar(this._hass.config?.time_zone||"UTC");
+    const today=cal.keyFor(Date.now()),first=Date.parse(today);
+    const ids=[c.forecast_entity,c.forecast_weather_entity,c.entity].filter(Boolean);
+    let extras=[];
+    for(const id of ids){
+      const rows=id===c.forecast_entity?sensorForecast(states[id]).rows:this.pendingPreview?.feeds?.get(id)||[];
+      extras.push(...discover(rows));
+      const byDay=new Map();
+      for(const row of rows){
+        const date=cal.keyForValue(row?.datetime||row?.date,c.utc_midnight_is_date);
+        const i=(Date.parse(date)-first)/DAY_MS;
+        if(i>=0&&i<forecastDays(c)&&!byDay.has(i)&&usableRow(row))byDay.set(i,row);
       }
-      const role=!source?this.t("source.missing"):reason?this.t("source.fallback"):source===this.config.entity?this.t("source.provider"):this.t("source.sensor");
-      item(key==="condition"?this.t("source.sky"):this.t("reading."+key),key==="condition"&&value?this.t.condition(value,hass.states[this.config.entity]):display,source,role,reason||
-        (current.readings[key]?.expires<=Date.now()?this.t("source.stale"):key==="condition"?this.t("source.icon"):""));
+      if(byDay.size)return {id,byDay,extras:discover(rows)};
     }
-    for(const [name,value] of current.extras)item(name,value,this.config.entity,this.t("source.provider"),"");
-    const output=`<p>${html(this.t("source.help"))}</p>${rows.join("")}`;
-    if(pane!==this.sourcePane||this.sourceHTML!==output){
-      pane.innerHTML=output;this.sourcePane=pane;this.sourceHTML=output;
+    return {id:"",byDay:new Map(),extras};
+  }
+  weatherPanel(){
+    const pane=this.$("panels"),t=this.t,c=this.config,kind=this.kind,now=kind==="now",states=this._hass.states;
+    const chosen=fieldsFor(c,kind),field=kind+"_elements",clock=now?"show_time":"show_dates";
+    const footer=footerFor(c,kind),preview=now?null:this.previewFeed();
+    const day=this.day=Math.min(this.day||0,Math.max(0,forecastDays(c)-1));
+    const raw=now?states[c.entity]:preview.byDay.get(day);
+    const provider=now?c.entity:preview.id;
+    const {current,format,units}=weatherTiles(this._hass,c,null);
+    const fmt=format||presentation(this._hass,this._hass.config?.time_zone||"UTC");
+    const meta=states[provider]?.attributes||{};
+    const daily=now?null:dailyData(raw||{},c,day,states,units,meta);
+    const extras=[...new Set([...(now?discover([raw?.attributes]):preview.extras),
+      ...Object.keys(now?c.attribute_sensors||{}:c.forecast_sensors?.[day]||{}).filter(k=>k.startsWith("attr:")).map(k=>k.slice(5))])].filter(extraKey);
+    const menu=this.page==="footer";
+    const choices=["wind","condition",...detailKeys(kind),now?"rain_today":"precipitation_probability",...extras.map(k=>"attr:"+k)];
+    const list=menu?choices:[clock,...BASE_FIELDS[kind]];
+    const hiddenKey=kind+"_hidden",hidden=new Set(Array.isArray(c[hiddenKey])?c[hiddenKey]:[]);
+    const custom=customItems(c,kind),customKey=customList(kind);
+    const title=k=>k===clock?t(now?"editor.clock":"editor.date"):nameFor(c,kind,k,k.startsWith("attr:")?weatherLabel(k.slice(5)):t("reading."+k));
+    const root=document.createElement("div");root.id="readings";pane.append(root);
+    root.innerHTML=`<div class="choose"><button type="button" id="now-fields">${html(t.header("now"))}</button><button type="button" id="forecast-fields">${html(t("editor.forecasts"))}</button></div>
+      <div class="choose"><button type="button" id="footer-page">${html(t("foot.choices"))}</button><button type="button" id="body-page">${html(t("foot.body"))}</button></div>
+      <button type="button" id="overview">${html(t(this.overview?"wx.edit":"wx.sources"))}</button>`;
+    for(const type of ["now","forecast"]){
+      const b=this.$(type+"-fields");b.setAttribute("aria-pressed",String(type===kind));
+      b.onclick=()=>{this.kind=type;this.expanded="";this.render()};
     }
-    if(this.isConnected)this.sourceWake=setTimeout(()=>{if(this.tab==="Sources")this.sourcesPanel()},Math.min(60000,Math.max(30,current.expires-Date.now()+20)));
+    for(const page of ["footer","body"]){
+      const b=this.$(page+"-page");b.setAttribute("aria-pressed",String(page===this.page));
+      b.onclick=()=>{this.expanded="";this.page=page;this.render()};
+    }
+    this.$("overview").onclick=()=>{this.overview=!this.overview;this.render()};
+    if(!now){
+      const start=Date.parse(homeCalendar(this._hass.config?.time_zone||"UTC").keyFor(Date.now()));
+      this.dropdown(root,"day",t("wx.day"),Array.from({length:Math.max(1,forecastDays(c))},(_,i)=>{
+        const d=new Date(start+i*DAY_MS);return [String(i),(i?fmt.weekday(d):t.header("today"))+" "+fmt.date(d)];
+      }),String(day),v=>{this.day=+v;this.render()});
+    }
+    const note=(parent,msg)=>{const e=document.createElement("small");e.textContent=msg;parent.append(e)};
+    note(root,t(menu?"foot.help":"foot.bodyHelp"));
+    if(!now)note(root,t("wx.daily"));
+    const footerKeys=["none",...choices.filter(k=>!hidden.has(k)),...custom.filter(a=>a.enabled!==false).map(customId)];
+    const friendly=a=>a.name||states[a.entity]?.attributes?.friendly_name||a.entity;
+    if(menu&&!this.overview)this.dropdown(root,"footer-content",t("foot.default"),footerKeys.map(k=>[k,k==="none"?t("wx.none"):k.startsWith("sensor:")?friendly(custom.find(a=>customId(a)===k)):title(k)]),footer,v=>this.change({[kind+"_footer"]:v}));
+    const nameInput=(box,value,hint,cb)=>{
+      const input=document.createElement("input");input.type="text";input.className="wide";input.maxLength=80;
+      input.value=value||"";input.placeholder=hint;input.setAttribute("aria-label",t("wx.name"));
+      note(box,t("wx.name"));input.onchange=()=>cb(input.value.trim());box.append(input);
+    };
+    const makeRow=(k,label,enabled,info,change,expandable)=>{
+      const box=document.createElement("div");box.className="wx-entry";root.append(box);
+      const line=document.createElement("div");line.className="line";box.append(line);
+      if(!this.overview){
+        const check=document.createElement("input");check.type="checkbox";check.id="field-"+k;
+        check.setAttribute("aria-label",label);check.checked=enabled;
+        check.onchange=()=>change(check.checked);line.append(check);
+      }
+      const button=document.createElement("button");button.type="button";button.id="edit-"+k;
+      const expanded=!this.overview&&expandable&&this.expanded===k;
+      button.textContent=label+(footer===k?" · "+t("wx.footer"):"");
+      button.disabled=this.overview||!expandable;
+      if(!button.disabled){button.setAttribute("aria-expanded",String(expanded));button.onclick=()=>{this.expanded=expanded?"":k;this.render()} }
+      line.append(button);
+      note(box,info||t("source.noReading"));
+      return expanded?box:null;
+    };
+    const toggleChoice=(k,on)=>{
+      if(on)hidden.delete(k);else hidden.add(k);
+      const patch={[hiddenKey]:hidden.size?[...hidden]:null};
+      if(!on&&footer===k)patch[kind+"_footer"]=footerKeys.find(x=>x!=="none"&&x!==k)||"none";
+      this.change(patch);
+    };
+    const sourceEditor=(box,k)=>{
+      const key=sensorKey(k),attr=k.startsWith("attr:"),native=sourceField(k);
+      const id=now?(attr?c.attribute_sensors?.[k]:c[key+"_entity"]):c.forecast_sensors?.[day]?.[key];
+      const valid=canSupply(kind,k,raw),fallbackKey=kind+"_fallback",fallback=c[fallbackKey]?.[key]!==false;
+      if(valid)note(box,provider+" · "+(now&&key==="condition"?t("wx.state"):native));
+      else note(box,t(observedOnly.includes(key)?"wx.observed":"wx.only"));
+      if(now&&!attr)box.append(this.field(key+"_entity"));
+      else this.picker(box,"override_"+key.replace(/[^a-z0-9_]/gi,"_"),id||"",v=>{
+        if(now)this.change({attribute_sensors:{...c.attribute_sensors,[k]:v}});
+        else this.change({forecast_sensors:{...c.forecast_sensors,[day]:{...c.forecast_sensors?.[day],[key]:v}}});
+      });
+      if(valid&&id){
+        const label=document.createElement("label"),cb=document.createElement("input");
+        cb.type="checkbox";cb.id="fallback-"+k;cb.checked=fallback;
+        cb.onchange=()=>this.change({[fallbackKey]:{...c[fallbackKey],[key]:cb.checked}});
+        label.append(cb,t("wx.fallback",{provider}));box.append(label);
+      }
+    };
+    for(const k of list){
+      const key=sensorKey(k),attr=k.startsWith("attr:"),native=sourceField(k);
+      const enabled=menu?!hidden.has(k):k===clock?c[k]!==false:chosen.has(k);
+      const id=now?(attr?c.attribute_sensors?.[k]:c[key+"_entity"]):c.forecast_sensors?.[day]?.[key];
+      const valid=canSupply(kind,k,raw);
+      const sourced=now?current?.sources[key]:null;
+      const fallbackKey=kind+"_fallback",fallback=c[fallbackKey]?.[key]!==false;
+      const selected=now?(attr?available(states[id]):sourced?.sensor):daily.sources[key]?.ok;
+      const src=selected?id:sourced?sourced.source:(!id||fallback)&&valid?provider:"";
+      const value=now?(attr?selected?states[id].state:src?raw.attributes[native]:null:sourced?.display??sourced?.value):daily.data[native];
+      let info=[value==null?"":String(value),src||t("source.noReading"),sourced?.reason||(!selected&&id?id+" · "+t("reason.invalid"):"")].filter(Boolean).join(" · ");
+      if(!now&&value!=null){
+        const unit=["low","high","dew_point","apparent_temperature"].includes(k)?daily.data[native+"_override_unit"]||daily.data[native+"_unit"]||daily.data.temperature_unit||meta.temperature_unit:
+          percentages.includes(k)?"%":k==="wind_bearing"?"°":k.startsWith("wind_")?daily.data[native+"_override_unit"]||daily.data.wind_speed_unit||meta.wind_speed_unit:
+          daily.data[native+"_unit"]||meta[native+"_unit"];
+        if(unit)info=String(value)+" "+unit+info.slice(String(value).length);
+      }
+      if(sourced?.value!=null&&!sourced.display&&fmt){
+        const v=sourced.value;
+        let display;
+        if(["observed_low","observed_high","temperature"].includes(k))display=degrees(v,fmt);
+        if(["wind_speed","wind_gust"].includes(k))display=fmt.number(v,0,1)+" "+sourced.unit;
+        if(k==="rain_today")display=fmt.number(v,0,2)+" "+units.rain;
+        if(display)info=display+info.slice(String(v).length);
+      }
+      if(k===clock)info=t(now?"editor.clock":"editor.date");
+      if(k==="wind")info=[now?current?.wind:groupedWind(daily.data,meta.wind_speed_unit||units.wind,units.wind,fmt),
+        ...new Set(WINDS.slice(1).map(id=>now?current?.sources[id]?.source:daily.sources[id]?.ok?daily.sources[id].id:canSupply(kind,id,raw)?provider:"").filter(Boolean))].filter(Boolean).join(" · ");
+      const box=makeRow(k,title(k),enabled,info,v=>{
+        if(menu)return toggleChoice(k,v);
+        if(k===clock)return this.change({[clock]:v});
+        const set=new Set(chosen);if(v)set.add(k);else set.delete(k);
+        const patch={[field]:[...set]};
+        if(!now&&k==="precipitation_probability"&&v&&c.precipitation_mode==="off")patch.precipitation_mode="smart";
+        this.change(patch);
+      },k!==clock||now);
+      if(!box)continue;
+      if(k===clock){box.append(this.field("observation_time_entity"));continue}
+      if(!menu&&!now&&k==="precipitation_probability")this.dropdown(box,"chance-mode",t("wx.chance"),[["smart",t("wx.smart")],["always",t("wx.always")]],c.precipitation_mode||"always",v=>this.change({precipitation_mode:v}));
+      if(menu&&k!=="wind")nameInput(box,c[kind+"_labels"]?.[k],title(k),v=>this.change({[kind+"_labels"]:{...c[kind+"_labels"],[k]:v}}));
+      if(k==="wind"){
+        note(box,t("foot.wind"));
+        for(const part of WINDS.slice(1)){
+          if(!now)note(box,t("reading."+part));
+          sourceEditor(box,part);
+        }
+      }else sourceEditor(box,k);
+    }
+    if(menu){
+      const save=items=>{
+        const patch={[customKey]:items.length?items:null};
+        if(footer.startsWith("sensor:")&&!items.some(a=>customId(a)===footer&&a.enabled!==false))
+          patch[kind+"_footer"]=choices.find(k=>!hidden.has(k))||items.filter(x=>x.enabled!==false).map(customId)[0]||"none";
+        this.change(patch);
+      };
+      const date=new Date(Date.parse(homeCalendar(this._hass.config?.time_zone||"UTC").keyFor(Date.now()))+day*DAY_MS).toISOString().slice(0,10);
+      const link=(box,initial,cb)=>{
+        note(box,t("foot.link"));
+        const input=document.createElement("input");input.className="wide";input.type="text";
+        input.placeholder="soil_temperature";input.value=initial||"";
+        input.onchange=()=>{
+          const v=input.value.trim().toLowerCase();
+          if(v&&(!/^[a-z][a-z0-9_]{0,39}$/.test(v)||custom.some(a=>a.link===v&&a.link!==initial))){
+            input.value=initial||"";this.$("message").textContent=t("foot.badLink");return;
+          }
+          cb(v);
+        };
+        box.append(input);
+      };
+      custom.forEach((item,i)=>{
+        const sensor=states[item.entity],value=now?sensorText(sensor,fmt):dateValue(sensor,date,fmt);
+        const update=patch=>save(custom.map((a,j)=>i===j?{...a,...patch}:a));
+        const box=makeRow(customId(item),friendly(item),item.enabled!==false,(value||t("source.noReading"))+" · "+item.entity,v=>update({enabled:v}),true);
+        if(box){
+          nameInput(box,item.name,sensor?.attributes?.friendly_name||item.entity,name=>update({name}));
+          link(box,item.link,v=>update({link:v}));
+          this.picker(box,"custom_sensor",item.entity,entity=>{
+            if(!entity?.startsWith("sensor.")||custom.some(a=>a.entity===entity))return;
+            const patch={[customKey]:custom.map((a,j)=>i===j?{...a,entity}:a)};
+            if(footer===customId(item))patch[kind+"_footer"]="sensor:"+entity;
+            this.change(patch);
+          });
+          const remove=document.createElement("button");remove.textContent=t("wx.remove");remove.onclick=()=>save(custom.filter(a=>a!==item));box.append(remove);
+        }
+      });
+      if(!this.overview){
+        const add=document.createElement("details");add.id="custom-add";
+        add.innerHTML=`<summary>+ ${html(t("wx.add"))}</summary><div class="body"></div>`;root.append(add);
+        const box=add.lastElementChild;
+        if(!now)note(box,t("foot.series",{date}));
+        let name="",entity="",sync="";
+        nameInput(box,"",t("wx.friendly"),v=>name=v);
+        link(box,"",v=>sync=v);
+        const button=document.createElement("button");button.disabled=true;button.textContent=t("wx.add");
+        this.picker(box,"new_sensor","",id=>{entity=id;button.disabled=!id.startsWith("sensor.")||custom.some(x=>x.entity===id)});
+        button.onclick=()=>save([...custom,{entity,name,link:sync}]);box.append(button);
+      }
+    }
+    if(!this.overview){
+      const reset=document.createElement("button");reset.type="button";
+      reset.textContent=t("foot.reset");
+      reset.onclick=()=>this.change(menu?{[hiddenKey]:null,[kind+"_footer"]:"wind"}:{[field]:null,[clock]:null});
+      root.append(reset);
+    }
   }
 
   render() {
@@ -483,7 +631,7 @@ class WeatherEditor extends ELEMENT {
       <div class="tools"><small id="message" role="status">Weather Tiles · ${WeatherTilesCard.version}</small><button type="button" id="undo">${html(this.t("action.undo"))}</button></div>
       <small id="note" class="note"></small><div id="panels"></div>`;
     this.$("undo").onclick = () => this.undo();
-    for (const tab of ["Weather","Elements","Appearance","Behavior","Sources"]) {
+    for (const tab of ["Weather","Appearance","Behavior"]) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = this.t("tab."+tab);
@@ -493,8 +641,6 @@ class WeatherEditor extends ELEMENT {
       this.shadowRoot.querySelector("nav").append(button);
     }
     this.watchExtras();
-    if(this.tab==="Elements")this.elementsPanel();
-    if(this.tab==="Sources")this.sourcesPanel();
     if(this.tab==="Appearance")this.appearancePanel();
     for (const g of groups.filter(g => g.tab === this.tab)) {
       const panel = document.createElement("details");
@@ -520,8 +666,11 @@ class WeatherEditor extends ELEMENT {
     if (this.tab === "Appearance") {
       this.$("panels").insertAdjacentHTML("beforeend",
         `<button type="button" id="all">${html(this.t("action.resetAll"))}</button><small>${html(this.t("editor.resetHelp"))}</small>`);
-      this.$("all").onclick = () => this.reset([...styleKeys,"follow_theme","preset"],this.t("tab.Appearance"));
+      this.$("all").onclick = () => this.reset([...styleKeys,"follow_theme","preset","range_position"],this.t("tab.Appearance"));
     }
+    if(this.tab==="Weather")this.weatherPanel();
+    if(this.tab==="Appearance")this.dropdown(this.$("sum-footer").closest?.("details")?.querySelector(".body")||this.$("panels"),"range-position",this.t("wx.position"),
+      ["auto","body","divider","wind","off"].map(v=>[v,this.t(v==="wind"?"wx.windRange":"wx."+v)]),this.config.range_position||"auto",v=>this.change({range_position:v==="auto"?null:v}));
     this.refresh();
     if (active) this.$(active)?.focus({preventScroll:true});
   }

@@ -73,7 +73,7 @@ const SCHEMA_SPEC=[
     {"name":"icon_style","selector":{"select":{"mode":"dropdown","options":[{"value":"classic"},{"value":"dimensional"}]}},"default":"classic"},
     {"name":"icon_motion","selector":{"select":{"mode":"dropdown","options":[{"value":"static"},{"value":"subtle"},{"value":"dynamic"}]}},"default":"subtle"},
     {"name":"icon_contrast","selector":{"select":{"mode":"dropdown","options":[{"value":"auto"},{"value":"light"},{"value":"dark"}]}},"default":"auto"},
-    {"name":"icon_size","selector":{"number":{"min":17,"max":30,"step":1,"mode":"slider","unit_of_measurement":"px"}},"default":27},
+    {"name":"icon_size","selector":{"number":{"min":17,"max":36,"step":1,"mode":"slider","unit_of_measurement":"px"}},"default":27},
     {"name":"icon_gap","selector":{"number":{"min":0,"max":14,"step":1,"mode":"slider","unit_of_measurement":"px"}},"default":5}
   ]},
   {name:"styling",schema:[
@@ -110,19 +110,17 @@ const SCHEMA_SPEC=[
 const APPEARANCE=SCHEMA_SPEC.filter(g=>["colors","foreground","typography","icons","styling","footer"].includes(g.name));
 const PRESETS={
   signature: {},
+  range: {"now_color":[0,103,160],"forecast_color":[10,37,76]},
   minimal: {"now_color":[213,237,255],"forecast_color":[241,244,249],"gradient_strength":0,"temperature_weight":"500","divider_opacity":0,"corner_radius":6},
   daylight: {"now_color":[212,239,255],"forecast_color":[11,50,95],"gradient_strength":70},
   gold: {"now_color":[7,26,64],"forecast_color":[11,33,72],"border_width":1,"gradient_strength":10},
   contrast: {"now_color":[255,255,255],"forecast_color":[0,0,0],"gradient_strength":0,"text_mode":"contrast","temperature_weight":"800","corner_radius":6},
   clear: {},
-  range: {"now_color":[0,103,160],"forecast_color":[10,37,76]},
   station: {"now_color":[7,66,103],"forecast_color":[16,43,78],"gradient_strength":20,"corner_radius":8}
 };
 const groups=[
   {"tab":"Weather","id":"general","glyph":"☀","list":["entity","forecast_days","show_current"]},
-  {"tab":"Weather","id":"current","glyph":"◉","list":["temperature_entity","condition_entity","wind_speed_entity","wind_gust_entity","wind_bearing_entity","observation_time_entity"]},
-  {"tab":"Weather","id":"more","glyph":"◈","list":["apparent_temperature_entity","humidity_entity","dew_point_entity","pressure_entity","cloud_coverage_entity","uv_index_entity","visibility_entity","ozone_entity","precipitation_entity","precipitation_probability_entity"]},
-  {"tab":"Weather","id":"daily","glyph":"↕","list":["observed_high_entity","observed_low_entity","rain_today_entity","adjust_high","adjust_low"]},
+  {"tab":"Weather","id":"daily","glyph":"↕","list":["adjust_high","adjust_low"]},
   {"tab":"Weather","id":"forecast","glyph":"◷","list":["forecast_weather_entity","forecast_entity","utc_midnight_is_date"]},
   {"tab":"Appearance","id":"layout","glyph":"▦","list":["height_mode","tile_size","tile_height","minimum_card_width","maximum_card_width","column_gap","row_gap","show_time","show_dates"]},
   {"tab":"Appearance","id":"bg","glyph":"◩","list":["now_color","forecast_color","gradient_strength","gradient_direction","gradient_angle","background_opacity"]},
@@ -138,8 +136,8 @@ const WHITE=[255,255,255], BLACK=[0,0,0];
 function preset(c) { return hasOwn(PRESETS,c.preset) ? c.preset : "signature"; }
 const WINDS=["wind","wind_bearing","wind_speed","wind_gust"];
 const BASE_FIELDS = {
-  now:["temperature","icon","rain_today","observed_high","observed_low",...WINDS],
-  forecast:["high","low","icon","precipitation_probability",...WINDS]
+  now:["temperature","icon","rain_today","observed_high","observed_low"],
+  forecast:["high","low","icon","precipitation_probability"]
 };
 const WEATHER_KEYS=["apparent_temperature","humidity","dew_point","pressure","cloud_coverage","uv_index"];
 // Match frontend weather keys. Vendor-specific scalar attributes are discovered separately.
@@ -158,21 +156,15 @@ const asDetail=(key,raw,unit)=>{
   if(key==="uv_index" && u&&!["uv","uvi","index","uvindex"].includes(u))return null;
   return v>=0?v:null;
 };
-const STATION=["apparent_temperature","humidity","dew_point","uv_index"];
 const textValue = v => typeof v === "number" ? Number.isFinite(v) : typeof v === "boolean" ||
   (typeof v === "string" && v.trim() && !/^(unknown|unavailable|none|null)$/i.test(v.trim()));
 function extraKey(key) {
   return /^[a-zA-Z][\w.-]{0,79}$/.test(key) && !knows("reading."+key) &&
-    !/(_unit$|^unit_of_measurement$|^(friendly_name|icon|entity_picture|attribution|supported_features|device_class|state_class|access_token|entity_id|date|datetime|measurement_date|observation_timestamp|observed_at|obs_time|temperature_high_today|temperature_low_today|precipitation_today|wind_gust_speed|wind_direction|templow|temperature_low|temperature_high|precip_probability|pop|constructor|prototype)$)/.test(key);
+    !/(_unit$|^unit_of_measurement$|^(issued_at|generated_at|updated_at|last_updated|last_changed|friendly_name|icon|entity_picture|attribution|supported_features|device_class|state_class|access_token|entity_id|date|datetime|measurement_date|observation_timestamp|observed_at|obs_time|temperature_high_today|temperature_low_today|precipitation_today|wind_gust_speed|wind_direction|templow|temperature_low|temperature_high|precip_probability|pop|constructor|prototype)$)/.test(key);
 }
 function fieldsFor(c,kind) {
   const arr=c[kind+"_elements"];
   const active=Array.isArray(arr) ? arr : BASE_FIELDS[kind];
-  const result=new Set(active.filter(k=>typeof k==="string"));
-  if (preset(c)==="station" && !Array.isArray(arr)) STATION.forEach(k=>result.add(k));
-  if(kind==="now"&&!Array.isArray(arr))for(const k of NOW_DETAILS)if(c[k+"_entity"])result.add(k);
-  // Preserve a previously selected provider-specific day/night value.
-  if(kind==="forecast"&&result.delete("attr:is_daytime"))result.add("is_daytime");
-  return result;
+  return new Set(active.filter(k=>BASE_FIELDS[kind].includes(k)));
 }
 const styleKeys=groups.filter(g=>g.tab==='Appearance'&&g.id!=='layout').flatMap(g=>g.list);
