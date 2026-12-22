@@ -296,7 +296,7 @@ class SkyAnimator {
     this.schedule();
     if(!this.frame||now-this.last<(this.card._config.icon_motion==="dynamic"?33:60))return;
     this.last=now;
-    const t=now/1000%6;
+    const t=(now/1000*((this.card._config.design?.speed??100)/100))%6;
     for(const [el,calc] of this.parts){
       const [transform,opacity=1,attrs]=calc(t);
       if(transform&&el.getAttribute("transform")!==transform)el.setAttribute("transform",transform);

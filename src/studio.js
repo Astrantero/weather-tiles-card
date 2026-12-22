@@ -112,7 +112,7 @@ function studioPreview(ed){
   const c=ed.config,s=c.studio||{},idx=ed.targetTile||0,issues=[];
   el.innerHTML="";
   for(const m of [0,1]){
-    const look=studioLook(c,ed._hass,ed,ed.t,m),v=look.vars;
+    const look=themeLook(c,ed._hass,ed,ed.t,m),v=look.vars;
     issues.push(...look.warnings);
     const row=studioNode(el,"div",null,"studio-mini"+(m?" dark":""));
     studioNode(row,"b",(m?"Dark":"Light")+(studioMode(s,ed._hass)===m?" · In use":""));
@@ -135,8 +135,14 @@ function studioPreview(ed){
       const icon=studioNode(sky,"div");icon.innerHTML=dimensionalIcon(j?"rainy":"partlycloudy",0,0,look.tones?.[+!j]||"night",27).svg;
       const svg=icon.querySelector?.("svg");if(svg)svg.style.width=svg.style.height=v.symbol*.86+"px";
       font(studioNode(sky,"span",j?"35%":metric?"1 mm":"0.04″"),"precip","amount","pop");
-      font(studioNode(tile,"strong",deg(j?62:45)),"primary","main","main");
-      font(studioNode(tile,"span",j?deg(28):"H "+deg(51)+"  L "+deg(19)),"secondary","low","sub");
+      const main=font(studioNode(tile,"strong",deg(j?62:45)),"primary","main","main");
+      if(j&&v["wt-high"])main.style.color=v["wt-high"];
+      const sub=font(studioNode(tile,"span",j?deg(28):""),"secondary","low","sub");
+      if(!j){
+        studioNode(sub,"span","H "+deg(51)).style.color=v["wt-high"]||v[k+"-primary"];
+        studioNode(sub,"span","  L "+deg(19));
+      }
+      if(v["wt-low"])sub.style.color=v["wt-low"];
       if(showGraphic(c)){
         const line=studioNode(tile,"div");line.style.cssText="height:6px;width:84%;border-radius:6px;background:"+temperaturePaint(j?28:19,j?62:51,studioBands(c));
       }
@@ -162,19 +168,14 @@ function studioPanel(ed,pane){
     const map=ed.config.studio?.[name]||{};
     patch({[name]:{...map,[i]:{...map[i],[field]:v}}},continuous,name+i+field)
   };
-  const selectBg=n=>{
-    const changes={background:n};
-    if(n===4){
-      ed.studioPage="custom";
-      if(!s.custom)changes.custom=Object.fromEntries(studioNames.map((_,i)=>[i,surfaceDefaults(i,s.background||0,ed)]));
-    }
-    if(n===s.background)ed.render();else patch(changes);
-  };
   const page=ed.studioPage;
-  const top=studioLine(container,"Select a tile");
-  if(page)btn(top,"‹ Appearance",()=>nav(""));
-  note(container,"TODAY sets the style for every forecast day.");
-  group(container).id="studio-preview";
+  if(!page)themeManager(ed,container);
+  else btn(container,"‹ Themes",()=>nav(""));
+  if(["custom","text","edges"].includes(page)){
+    heading(container,"Select a tile");
+    note(container,"TODAY styles every forecast. Inherited colors use the active dashboard.");
+    group(container).id="studio-preview";
+  }
   const box=node(container,"div",null,"studio-block");
   const paletteButton=p=>btn(p,"Edit temperature scale",()=>nav("scale"));
   if(!page){
@@ -197,22 +198,17 @@ function studioPanel(ed,pane){
     studioCheck(body,"Show temperature range",on,x=>{ed.rangeOpen=true;ed.change({range_position:x?"body":"off"})});
     note(body,"Compare each day’s low and high on one scale. NOW needs both observed extremes.");
     paletteButton(body);
-    heading(box,"Tile background");
-    const g=group(box);
-    studioPresets.forEach((name,i)=>{
-      const b=btn(g,name,()=>selectBg(i),(s.background||0)===i);
-      b.id="background-"+i;
-      const samples=node(b,"div");samples.style.cssText="display:flex;margin:6px auto 0;width:66px;border-radius:4px;overflow:hidden";
-      for(let j=0;j<4;j++){
-        const color=i===4?s.custom?.[j]?.main:surfaceDefaults(j,i,ed).main;
-        node(samples,"span").style.cssText="flex:1;height:10px;background:"+(i===3?"repeating-linear-gradient(45deg,#bbb 0 3px,#eee 3px 6px)":safeHex(color,"#a7bcd2"));
-      }
-    });
-    note(box,"Custom keeps your colors when you try other backgrounds.");
-    for(const [key,title,help] of [["text","Text colors","Light and Dark · NOW and Forecast"],["edges","Borders & shadows","By mode · Temperature outlines"],["type","Typography","Sizes and weights across all tiles"]]){
-      btn(studioLine(box,title),"Edit",()=>nav(key));note(box,help)
+    if(on)designControls(ed,body,"range");
+    for(const [key,title,help] of [
+      ["custom","Backgrounds","Tile and footer surfaces · Gradients"],
+      ["text","Text colors","NOW and forecasts · High and low"],
+      ["edges","Borders & corners","Temperature outlines · Shadows"],
+      ["type","Typography","Font, size, weight and alignment"]]){
+      const b=btn(box,"",()=>nav(key));b.id="open-"+key;b.className="wt-route";
+      const info=node(b,"span",title);note(info,help);node(b,"b","›");
     }
-    if(!c.studio)note(box,"Your existing appearance is preserved until you choose a new theme or color setting.");
+    if(!c.studio&&!c.tile_theme)note(box,"Classic style preserved. Choose a theme or edit a color to start a new palette.");
+    if(c.tile_theme==="native"||c.tile_theme==="transparent")note(box,"Auto follows the dashboard. Light and Dark select your overrides. Inherited values always follow Home Assistant.");
   }else if(page==="scale"){
     heading(box,"Temperature scale");
     const metric=temperatureUnit(ed._hass?.config?.unit_system?.temperature)==="°C";
@@ -237,33 +233,55 @@ function studioPanel(ed,pane){
     note(box,"Apply before leaving this section. Back cancels pending changes.");
   }else if(page==="type"){
     heading(box,"Typography · All tiles");
+    designControls(ed,box,"type");
     const opts=styleOptions(c);
     for(const [i,k] of ["heading","stamp","temperature","secondary","precip","wind"].entries()){
       const d=node(box,"details");node(d,"summary",studioFonts[i]);d.open=ed.typography===i;
       d.ontoggle=()=>{if(d.open)ed.typography=i};
       d.append(ed.field(k+"_size"));
+      if(s.weights?.[i])btn(d,"Reset weight",()=>{const weights={...s.weights};delete weights[i];patch({weights})});
       ed.dropdown(d,"weight-"+i,"Weight",["400","500","600","700","800","900"].map(x=>[x,x]),String(s.weights?.[i]||opts[i===0?"heading_weight":i===2?"temperature_weight":"support_weight"]),v=>patch({weights:{...s.weights,[i]:+v}}));
     }
   }else{
     const edges=page==="edges";
     heading(box,"Editing "+(edges?(m?"Dark":"Light")+" · All tiles":studioNames[idx]));
-    if(page==="tile"){
-      btn(studioLine(box,"Main & footer backgrounds"),"Custom",()=>selectBg(4));
-      btn(studioLine(box,"Text colors"),"Edit",()=>nav("text"));
-      btn(studioLine(box,"Borders & shadows"),"Edit",()=>nav("edges"));
-    }else if(edges){
+    if(edges){
+      designControls(ed,box,"edges");
+      box.append(ed.field("corner_radius"));
       const e=s.edges?.[m]||{};
       studioCheck(box,"Border by temperature",!!s.temperature,v=>patch({temperature:v}));
       if(s.temperature){note(box,"Both modes · NOW uses the current temperature. Forecasts use the extreme farthest from 65°F (18.3°C).");paletteButton(box)}
       const edit=k=>(v,live)=>sub("edges",m,k,v,live);
-      studioNumber(box,"Border width (px)",s.temperature?Math.max(3,e.width||0):e.width||0,s.temperature?3:0,8,edit("width"));
-      if(!s.temperature)studioColor(box,"Border",e.color||(m?"#CBDFFF":"#0B345A"),edit("color"));
-      studioNumber(box,"Shadow (%)",e.shadow??12,0,60,edit("shadow"));studioColor(box,"Shadow",e.shade||"#071A40",edit("shade"));
+      const frameLive=c.design?.frame==="Home Assistant"||(!c.design?.frame&&c.tile_theme==="native");
+      studioNumber(box,"Border width (px)",s.temperature?Math.max(3,e.width||0):e.width??(frameLive?1:0),s.temperature?3:0,8,edit("width"));
+      if(!s.temperature)studioColor(box,"Border",e.color||frameLive&&editorHex(ed,"var(--wt-border)","#aaaabb")||(m?"#CBDFFF":"#0B345A"),edit("color"));
+      studioNumber(box,"Shadow (%)",e.shadow??(frameLive||c.tile_theme==="transparent"?0:12),0,60,edit("shadow"));studioColor(box,"Shadow",e.shade||"#071A40",edit("shade"));
+      btn(box,"Reset this mode",()=>patch({edges:{...s.edges,[m]:{}}}));
     }else{
       const custom=page==="custom",name=custom?"custom":"text",values=s[name]?.[idx]||{};
-      const edit=k=>(v,live)=>sub(name,idx,k,v,live);
+      designControls(ed,box,page);
+      const liveBase=c.design?.surface==="Home Assistant"||(!c.design?.surface&&c.tile_theme==="native");
+      const transparent=c.design?.surface==="Transparent"||(!c.design?.surface&&c.tile_theme==="transparent");
+      const original=surfaceDefaults(idx,s.background===2?2:0,ed);
+      const b={...original,...(liveBase||transparent?{main:editorHex(ed,"var(--wt-paper)","#ffffff"),footer:editorHex(ed,"var(--wt-layer)","#eeeeee"),gradient:0,opacity:transparent?0:100,footOpacity:transparent?0:100}:{}),...values};
+      const edit=k=>(v,live)=>{
+        const map={...ed.config.studio?.custom};
+        if(ed.config.studio?.background!==4&&[1,2,3].includes(s.background)){
+          for(let i=0;i<4;i++)map[i]=surfaceDefaults(i,s.background,ed);
+        }
+        const next={...map[idx],[k]:v};
+        if(liveBase||transparent){
+          if(["main","gradient","angle","opacity"].includes(k)){
+            if(!next.main)next.main=b.main;
+            if(next.gradient==null)next.gradient=0;
+            if(next.opacity==null)next.opacity=100;
+          }
+          if(["footer","footOpacity"].includes(k)&&!next.footer)next.footer=b.footer;
+        }
+        map[idx]=next;patch({background:4,custom:map},live,"surface"+idx+k);
+      };
       if(custom){
-        const b={...surfaceDefaults(idx,0,ed),...values};
+        note(box,"Changing a surface sets a local color. Reset selection returns to the base.");
         studioColor(box,"Main background",b.main,edit("main"));
         studioNumber(box,"Opacity (%)",b.opacity,0,100,edit("opacity"));
         studioNumber(box,"Gradient (%)",b.gradient,0,150,edit("gradient"));
@@ -272,28 +290,38 @@ function studioPanel(ed,pane){
         studioNumber(box,"Footer opacity (%)",b.footOpacity,0,100,edit("footOpacity"));
         studioNumber(box,"Divider (%)",b.divider,0,100,edit("divider"));
       }else{
-        const vars=studioLook(c,ed._hass,ed,ed.t,m).vars;
+        const vars=themeLook(c,ed._hass,ed,ed.t,m).vars;
         const colors=studioSlots.map((slot,j)=>{
           const k=(idx%2?"forecast":"now")+"-";
           const value=vars[k+slot]||vars[k+(j===0?"primary":"secondary")];
-          return safeHex(value,(/^rgba?\(/.test(value)?hex(value.match(/\d+/g).slice(0,3).map(Number)):"#FFFFFF"));
+          return editorHex(ed,value,"#FFFFFF");
         });
-        studioFonts.forEach((title,j)=>studioColor(box,title,colors[j],(color,live)=>{
-          colors[j]=color;
-          patch({text:{...ed.config.studio?.text,[idx]:{custom:true,...colors}}},live,"text"+idx+j);
-        }));
-        note(box,"Reset selection restores automatic contrast.");
+        studioFonts.forEach((title,j)=>{
+          const wrap=node(box,"div");
+          studioColor(wrap,title,colors[j],(color,live)=>{
+            colors[j]=color;
+            const map=ed.config.studio?.text||{};
+            patch({text:{...map,[idx]:{...map[idx],custom:true,[j]:color}}},live,"text"+idx+j);
+          });
+          const reset=btn(wrap.lastElementChild,"↺",()=>{
+            const map=ed.config.studio?.text||{},next={...map[idx]};
+            delete next[j];patch({text:{...map,[idx]:next}});
+          });
+          reset.title="Use base color";reset.setAttribute("aria-label","Reset "+title);
+        });
+        note(box,"Use ↺ to return a color to its base. Copy transfers overrides and keeps inherited colors live.");
         box.currentColors=colors;
       }
       let dest="all";
       ed.dropdown(box,"studio-copy","Copy to",[["all","All"],...studioNames.map((n,i)=>[String(i),n]).filter(([i])=>+i!==idx)],dest,v=>dest=v);
-      btn(box,"Copy",()=>{
+      const copyRow=node(box,"div",null,"wt-actions");
+      btn(copyRow,"Copy",()=>{
         const map={...ed.config.studio?.[name]};
-        const source=custom?map[idx]:{custom:true,...box.currentColors};
+        const source=map[idx]||{};
         for(let i=0;i<4;i++)if(i!==idx&&(dest==="all"||i===+dest))map[i]={...source};
         patch({[name]:map});
       });
-      btn(box,"Reset selection",()=>patch({[name]:{...s[name],[idx]:custom?surfaceDefaults(idx,0,ed):{}}}));
+      btn(copyRow,"Reset selection",()=>patch({[name]:{...s[name],[idx]:{}}}));
     }
   }
   if(page)btn(container,page==="scale"?"Cancel":"Done",()=>nav(""));

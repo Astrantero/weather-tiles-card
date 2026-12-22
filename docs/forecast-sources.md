@@ -1,6 +1,6 @@
 # How Weather Tiles Card builds a daily forecast
 
-Choose a weather entity under **Weather → General**. Open **Forecast Entities** only if you want a separate weather entity for forecasts or an existing forecast sensor. Expand Primary Entities to check which source and forecast type the editor selected.
+Choose a weather entity under **Weather → Quick setup**. Open **Forecast Entities** only if you want a separate weather entity for forecasts or an existing forecast sensor. Expand Primary Entities to check which source and forecast type the editor selected.
 
 ## Which source wins?
 

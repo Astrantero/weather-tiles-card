@@ -1,5 +1,15 @@
 # Release notes
 
+## v0.5.2 · Themes you can reuse
+
+- Start in Quick setup, choose a look in Themes and keep navigation and data freshness in Behavior.
+- Choose Signature, Home Assistant Theme or No Background. Customize one card, or save a portable variation with a name.
+- Save, restore, rename, duplicate, overwrite or delete custom themes. Switching away from a modified appearance offers a way to save first. Each card keeps its own settings.
+- Export one design or back up the collection. Import validates version 1 JSON and creates new entries. The library is local to this site, user and browser.
+- Mix live Home Assistant styling with individual overrides. Tune fonts, high and low colors, surfaces, frames, spacing, motion and the temperature range.
+- Preserve previous appearance and source settings on upgrade. Older palettes remain available on existing cards. No automatic library migration or public release action.
+- Known limits include browser-local storage, English theme controls and dependence on the dashboard’s contrast behind clear tiles. See [review and testing](docs/Review-v0.5.2.md).
+
 ## v0.5.1 · Automatic daily forecasts
 
 - Prefer daily, hourly (18 distinct hours minimum) and then complete day/night pairs.

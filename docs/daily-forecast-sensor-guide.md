@@ -1,6 +1,6 @@
 # Creating daily weather forecast sensors
 
-**v0.5.1 can make daily tiles directly from daily, twice-daily or hourly forecasts.** Select the weather entity in General and stop there if the card is your only goal. These optional templates make reusable entities for automations and other dashboards. [How the card chooses a forecast](forecast-sources.md) A separate forecast sensor is optional, but useful when you need to combine, customize or aggregate forecast data. These examples use Home Assistant's built-in Template integration; no external Jinja macros are needed.
+**v0.5.2 can make daily tiles directly from daily, twice-daily or hourly forecasts.** Select the weather entity in General and stop there if the card is your only goal. These optional templates make reusable entities for automations and other dashboards. [How the card chooses a forecast](forecast-sources.md) A separate forecast sensor is optional, but useful when you need to combine, customize or aggregate forecast data. These examples use Home Assistant's built-in Template integration; no external Jinja macros are needed.
 
 Hourly conversion needs 18 distinct hours with temperatures per local day. Twice-daily conversion needs both daytime and nighttime temperatures. The templates omit incomplete dates.
 

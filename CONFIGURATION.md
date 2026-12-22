@@ -1,7 +1,6 @@
 # Weather Tiles Card configuration
 
-> For 0.5.1, start with [the setup guide](README.md). This compatibility reference covers the earlier YAML options. Appearance presets from 0.4.1 apply when the studio key is absent. Use all_days: true for every available date, or forecast_days: 0 through 14 for a fixed span.
-
+> For v0.5.2, see [Quick start](README.md) and [Themes](docs/THEMES.md) for the visual editor, portable settings and example YAML. This reference also documents classic YAML. The classic presets and flat palette keys apply to cards without `studio` or `tile_theme`.
 
 [setup guide](README.md) · [Release notes](CHANGELOG.md)
 
@@ -11,8 +10,8 @@ Use the visual editor for everyday changes. Open a section for its controls. Num
 
 **Breaking change in 0.4.1.** Copy your YAML before upgrading. Old extra rows no longer render. Remove extra keys and wind components from `now_elements` and `forecast_elements`. Your sensor bindings can stay. If you previously hid wind, explicitly set the relevant footer to `none`. The Weather station preset now changes appearance only.
 
-1. In **Weather → General**, choose the main weather entity and the number of days. Leave the weather entity blank for station-only use.
-2. Under **Weather → Entities**, select **NOW** or **Forecasts**, then **Primary entities** to set the fixed display. Expand rows to edit sensors and fallback, even when unchecked.
+1. In **Weather → Quick setup**, choose the main weather entity and the number of days. Leave the weather entity blank for station-only use.
+2. Under **Weather**, open **Current Conditions (NOW) Entities** or **Forecast Entities**, then **Primary entities** to set the fixed display. Expand rows to edit sensors and fallback, even when unchecked.
 3. Open **Footer entities**. Check the values to offer, then choose **Default footer**. Use short labels for small screens. Wind groups direction, speed and gust. Each component has its own source.
 4. Tap a footer on the dashboard. The picker only selects values with values on the tapped tile. Shared choices change both groups. A forecast-only choice changes all forecast days, preserving NOW. A NOW-only choice leaves the forecast alone. Selecting a disabled or missing counterpart is never required. Changes last until the card reloads or its configuration changes.
 
@@ -235,12 +234,12 @@ Changing the profile language leaves the system measurement units, selected sens
 - Under Forecasts, choose a day before setting an override. Day 0 means today, day 1 means tomorrow, and so on. Use sensors that advance with the forecast. An override replaces just one field of an existing dated forecast. Forecast visibility, labels and fallback policy apply across all days. The icon and condition share the `condition` source.
 - Additional scalar attributes appear when supplied. Set labels with `now_labels` or `forecast_labels`. Map weather entity extras under `attribute_sensors` by their `attr:` key. Use **Add a custom sensor** on NOW for an unrelated station value. Omit its name to inherit the friendly name.
 - **Weather → Forecast Entities → Primary entities → Precipitation chance** controls forecast percentages. `precipitation_mode` defaults to `smart` even when omitted. Smart shows 10% and above, plus smaller positive values for hail, lightning, thunderstorms with rain, pouring, rain, snow or mixed rain and snow. Zero and missing values stay hidden. `always` includes reported zeros. `off` suppresses forecast chance throughout. The same filter applies to Footer entities. The separate checkboxes control where a value is offered. NOW rain totals and forecast amounts are independent.
-- **Appearance → Temperature Range Graphic** shows the bar below temperatures. Set `range_position` to `body` or `off`. Legacy `divider` moves below temperatures. Legacy `wind` is ignored.
+- **Themes → Temperature Range Graphic** shows the bar below temperatures. Set `range_position` to `body` or `off`. Legacy `divider` moves below temperatures. Legacy `wind` is ignored.
 - Under **Weather**, choose the NOW or Forecast section and open Primary Entities to show or hide observation time or dates. Icon size ranges from 17 to 54 px, subject to space on narrow tiles.
 
 ## Temperature Accents
 
-Select **Appearance → Temperature Accents** or set `preset: temperature`. Keep the color cue on the outline and the temperature bar. The numbers and backgrounds retain the preset or theme styling.
+Open **Themes → Borders & corners → Border by temperature**. Classic cards can still use `preset: temperature`. Keep the color cue on the outline and the temperature bar. The numbers and backgrounds retain the preset or theme styling.
 
 NOW uses the current temperature. Forecasts compare the **unrounded** high and low after applying any TODAY corrections. The value farther from 65°F wins, with the high winning exact ties. A single available extreme can still color the outline. A missing temperature has no temperature accent. For example, 90° and 25° produces a cold outline because the low is 40° below 65°, while the high is only 25° above it.
 
@@ -278,6 +277,8 @@ The palette adapts the progression in the [proposed 2018 NWS temperature curve d
 The Dimensional set covers all 15 standard conditions. Exceptional uses a warning triangle. Unknown has a question mark in a solid ring and unavailable has a broken ring. A station without a sky source leaves the icon space free. Classic supports custom single-color icons. Presets preserve style, motion and contrast choices. A full appearance reset restores Classic.
 
 
+### Classic palettes for existing cards
+
 **Follow Home Assistant theme** (`follow_theme`) defaults to false. When enabled, dashboard colors take priority over preset colors. Turn it off to recover the preset palette. **No background** uses dashboard text and accent colors on the underlying surface.
 
 | `preset` | Best for |
@@ -294,7 +295,7 @@ The Dimensional set covers all 15 standard conditions. Exceptional uses a warnin
 
 Selecting a preset replaces style overrides and keeps sources, navigation and layout. Use Undo to recover your previous selection and styling. Explicit YAML element lists take priority.
 
-### Fine tuning
+### Fine tuning for classic cards
 
 | Controls | Settings |
 | --- | --- |

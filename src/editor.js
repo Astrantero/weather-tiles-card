@@ -32,7 +32,9 @@ class WeatherEditor extends ELEMENT {
       else this.removeAttribute?.("data-theme");
     }
     for (const picker of this.pickers) picker.hass = value;
-    if(this.tab==="Appearance"&&this.ready&&this.oldMode!==theme)studioPreview(this);
+    if(this.tab==="Appearance"&&this.ready&&this.oldMode!==theme){
+      if(["text","custom","edges"].includes(this.studioPage))this.render();else studioPreview(this);
+    }
     this.oldMode=theme;
     if (this.config && (switched||!this.ready) && value) this.render();
     else if(this.ready&&value&&this.tab==="Weather"){
@@ -51,8 +53,8 @@ class WeatherEditor extends ELEMENT {
       this.last = "";
       this.ages = {};
     }
-    this.config = { ...config };
-    this.values = editorValues(config);
+    this.config = normalizedStyle(config);
+    this.values = editorValues(this.config);
     if (this._hass) this.render();
   }
   emit() {
@@ -60,8 +62,8 @@ class WeatherEditor extends ELEMENT {
       detail:{config:{...this.config}}, bubbles:true, composed:true,
     }));
   }
-  change(patch, key = "", message = "") {
-    const next = { ...this.config };
+  change(patch, key = "", message = "", exact = false) {
+    let next = { ...this.config };
     // Retire the two obsolete source keys on the first saved edit.
     delete next.alert_entity;
     delete next.secondary_alert_entity;
@@ -75,12 +77,14 @@ class WeatherEditor extends ELEMENT {
       delete next.default_styles;
     }
     for (const [name, value] of Object.entries(patch)) {
-      if (value == null || value === "" || equal(value, PRESETS[preset(next)][name] ?? defaults[name])) delete next[name];
+      if (value == null || value === "" || (!(next.tile_theme&&styleKeys.includes(name))&&equal(value, PRESETS[preset(next)][name] ?? defaults[name]))) delete next[name];
       else next[name] = value;
     }
 
-    if(patch.forecast_days===7||patch.all_days===false&&next.forecast_days==null)next.forecast_days=7;
-    if(patch.forecast_days===7&&patch.all_days!==true&&this.config.all_days!==true)next.all_days=false;
+    if(exact)next=patch;
+    if(!exact&&(patch.forecast_days===7||patch.all_days===false&&next.forecast_days==null))next.forecast_days=7;
+    if(!exact&&patch.forecast_days===7&&patch.all_days!==true&&this.config.all_days!==true)next.all_days=false;
+    if(next.tile_theme)next=normalizedStyle(next);
     if(equal(this.config,next))return;
     this.future=[];
     if (!key || key !== this.last || Date.now() - this.time > 1200) {
@@ -170,6 +174,8 @@ class WeatherEditor extends ELEMENT {
   field(key) {
     const f=this.fields[key], s=f.selector, value=this.values[key];
     const title=knows("editor."+key)?this.t("editor."+key):this.form.computeLabel(f);
+    const inherited=["native","transparent"].includes(this.config.tile_theme)&&
+      ["heading_size","temperature_size","stamp_size","secondary_size","wind_size","precip_size","corner_radius"].includes(key);
     const row = document.createElement("div");
     row.className = "field";
     row.id = "row-" + key;
@@ -177,11 +183,13 @@ class WeatherEditor extends ELEMENT {
     const head = row.firstElementChild, box = row.lastElementChild, reset = head.lastElementChild;
     const native = s.entity && customElements.get("ha-form");
     head.firstElementChild.textContent = native ? "" : title;
-    const d = PRESETS[preset(this.config)][key] ?? defaults[key];
+    if(inherited)studioNode(row,"small","Reset to follow the theme. Values in px override the theme.");
+    const d = key==="icon_style"&&this.config.tile_theme?"dimensional":PRESETS[preset(this.config)][key] ?? defaults[key];
     const defaultLabel = s.color_rgb ? hex(d) : s.select ? s.select.options.find(opt => opt.value === d)?.label :
       key.endsWith("_stale_minutes") ? duration(d,this.t) : d === "" ? this.t("editor.empty") : String(d);
     reset.title = this.t("action.restore",{value:defaultLabel});
     reset.setAttribute("aria-label", this.t("action.resetField",{name:title,value:defaultLabel}));
+    if(inherited){reset.title="Follow the theme";reset.setAttribute("aria-label","Reset "+title+" to the theme")}
     reset.onclick = () => key==="forecast_days"?this.edit(key,7):this.reset([key],title);
     if (s.number) {
       const age = key.endsWith("_stale_minutes");
@@ -274,13 +282,21 @@ class WeatherEditor extends ELEMENT {
     this.$("undo").disabled = !this.history.length;
     this.$("redo").disabled=!this.future.length;
     for (const g of groups.filter(g => g.tab === this.tab)) {
+      if(!this.$("sum-"+g.id)){
+        for(const k of g.list){
+          const row=this.$("row-"+k);
+          if(row)row.querySelector(".reset").hidden=!changed(k);
+        }
+        continue;
+      }
       this.$("sum-"+g.id).textContent = summary(g,v,this.t);
       const hiddenSurface=v.follow_theme===true||preset(v)==="clear";
       const group=this.$("sum-"+g.id).closest?.("details");
       if(group)group.hidden=hiddenSurface&&["bg","edges"].includes(g.id);
-      this.$("reset-"+g.id).disabled = !g.list.some(changed)&&!(g.id==="general"&&!allPeriods(this.config));
+      this.$("reset-"+g.id).disabled = !g.list.some(changed)&&!Object.keys(this.config.design||{}).some(k=>DESIGN_FIELDS[k]?.[0]===g.id)&&!(g.id==="general"&&!allPeriods(this.config));
       for (const k of g.list) {
         const row = this.$("row-"+k);
+        if(!row)continue;
         row.hidden = (k==="forecast_days"&&allPeriods(this.config))|| (this.config.studio&&k.endsWith("_icon_color")) || !visibleField(k,v) || (k==="border_color"&&preset(v)==="temperature") ||
           (v.follow_theme===true||preset(v)==="clear") &&
           (k.includes("color")||k.startsWith("gradient")||["text_mode","footer_mode","border_width","background_opacity","shadow_strength","divider_width","divider_opacity"].includes(k));
@@ -288,11 +304,13 @@ class WeatherEditor extends ELEMENT {
       }
     }
     if (this.tab === "Appearance") {
-      const { vars, warnings } = appearance(this.config,this.t);
+      this.updateThemeStatus?.();
+      const { vars, warnings } = themeLook(this.config,this._hass,this,this.t);
       this.$("note").textContent = warnings.join(" ");
-      this.$("all").disabled = !this.config.studio&&!this.config.range_position && !this.config.preset && !this.config.follow_theme && !styleKeys.some(changed) && !this.config.default_styles?.length;
+      if(this.$("all"))this.$("all").disabled = !this.config.studio&&!this.config.range_position && !this.config.preset && !this.config.follow_theme && !styleKeys.some(changed) && !this.config.default_styles?.length;
       for (const kind of ["now","forecast"]) {
         const sample = this.$("sample-"+kind);
+        if(!sample)continue;
         sample.style.background = vars[kind+"-bg"];
         sample.style.color = vars[kind+"-primary"];
       }
@@ -625,7 +643,7 @@ class WeatherEditor extends ELEMENT {
     if(doc?.scrollTop)scroll.push([doc,doc.scrollTop]);
     this.ready = true;
     this.pickers = [];
-    this.shadowRoot.innerHTML = `<style>${EDITOR_CSS} ${studioCss}</style>
+    this.shadowRoot.innerHTML = `<style>${EDITOR_CSS} ${studioCss} ${THEME_UI}</style>
       <nav aria-label="${html(this.t("aria.editor"))}"></nav>
       <div class="tools"><small id="message" role="status">Weather Tiles · ${WeatherTilesCard.version}</small><button type="button" id="redo">Redo</button><button type="button" id="undo">${html(this.t("action.undo"))}</button></div>
       <small id="note" class="note"></small><div id="panels"></div>`;
@@ -647,17 +665,20 @@ class WeatherEditor extends ELEMENT {
     this.watchExtras();
     if(this.tab==="Appearance"){
       const pane=this.$("panels");
-      if(!this.config.studio&&this.studioPage==="custom")this.studioPage="";
+      this.updateThemeStatus=null;
       studioPanel(this,pane);
+      if(!this.config.studio&&!this.config.tile_theme){
       const legacy=studioNode(pane,"details");legacy.id="legacy";
       legacy.hidden=!!this.config.studio;
-      studioNode(legacy,"summary","Previous appearance controls · 0.4.1");
+      studioNode(legacy,"summary","Classic settings for this card");
       studioNode(legacy,"div").id="legacy-inner";
       this.appearancePanel();
+      }
     }
     const sections=groups.filter(g=>g.tab===this.tab);
     if(this.tab==="Weather")sections.sort((a,b)=>["general","forecast","daily"].indexOf(a.id)-["general","forecast","daily"].indexOf(b.id));
     for(const g of sections){
+      if(g.tab==="Appearance"&&!this.$("legacy")&&!["icon","layout"].includes(g.id))continue;
       const panel = document.createElement("details");
       panel.open = this.open.has(g.id);
       panel.ontoggle = () => {
@@ -683,10 +704,18 @@ class WeatherEditor extends ELEMENT {
         if (k === "text_mode") body.insertAdjacentHTML("beforeend",
           `<div class="pair"><span id="sample-now">${html(this.t.header("now"))} 42°</span><span id="sample-forecast">${html(this.t.header("today"))} 48°</span></div>`);
       }
+      if(g.tab==="Appearance"&&["layout","icon"].includes(g.id))designControls(this,body,g.id);
       const end = document.createElement("div");
       end.className = "end";
       end.innerHTML = `<button type="button" id="reset-${g.id}">${html(this.t("action.resetSection"))}</button>`;
-      end.firstChild.onclick = () => this.reset(g.id==="general"?[...g.list,"all_days"]:g.list,this.t("section."+g.id));
+      end.firstChild.onclick = () => {
+        if(g.tab==="Appearance"&&["layout","icon"].includes(g.id)){
+          const design={...this.config.design};
+          for(const [key,[section]] of Object.entries(DESIGN_FIELDS))if(section===g.id)delete design[key];
+          this.change({...Object.fromEntries(g.list.map(k=>[k,null])),design:Object.keys(design).length?design:null,
+            ...(g.id==="icon"&&this.config.tile_theme?{icon_style:"dimensional"}:{})});
+        }else this.reset(g.id==="general"?[...g.list,"all_days"]:g.list,this.t("section."+g.id));
+      };
       body.append(end);
       if(g.id==="general"){
         this.$("panels").append(panel);
@@ -702,12 +731,15 @@ class WeatherEditor extends ELEMENT {
         this.$("legacy").append(panel);
       }else this.$("panels").append(panel);
     }
-    if (this.tab === "Appearance") {
+    if (this.tab === "Appearance"&&this.$("legacy")) {
       this.$("panels").insertAdjacentHTML("beforeend",
         `<button type="button" id="all">${html(this.t("action.resetAll"))}</button><small>${html(this.t("editor.resetHelp"))}</small>`);
       this.$("all").onclick = () => this.reset([...styleKeys,"follow_theme","preset","range_position","studio"],this.t("tab.Appearance"));
     }
-    if(this.tab==="Weather")this.weatherPanel();
+    if(this.tab==="Weather"){
+      studioNode(this.$("panels"),"small","Edit station sources and choose what appears on each tile. Themes remember visibility and footer choices. Your sources stay with this card.");
+      this.weatherPanel();
+    }
     this.refresh();
     if(active)this.$(active)?.focus({preventScroll:true});
     for(const [el,top] of scroll)el.scrollTop=top;

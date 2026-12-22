@@ -13,7 +13,7 @@ export class WeatherTilesCard extends ELEMENT {
   static getStubConfig(hass) {
     const entities = Object.values(hass?.states || {}).filter((state) => state.entity_id?.startsWith("weather."));
     const entity = entities.find((state) => state.attributes?.supported_features & FORECAST_DAILY) ?? entities.find(state=>state.attributes?.supported_features&2) ?? entities.find(state=>state.attributes?.supported_features&4) ?? entities[0];
-    return { entity: entity?.entity_id || "", all_days:true, minimum_card_width: 84, icon_style:"dimensional", precipitation_mode:"smart",studio:{mode:"auto",background:0} };
+    return { entity: entity?.entity_id || "", all_days:true,...tileBase("signature") };
   }
 
   constructor() {
@@ -25,7 +25,7 @@ export class WeatherTilesCard extends ELEMENT {
     this._forecastStatus = "";
     this._width = 0;
     this.attachShadow({ mode: "open" });
-    this.shadowRoot.innerHTML = `<style>${STYLES}</style><ha-card>
+    this.shadowRoot.innerHTML = `<style>${STYLES}${TILE_CSS}</style><ha-card>
       <div id="rows" role="group" aria-label="${html(english("aria.group"))}"></div>
       <p id="status" role="status" hidden></p>
       <div id="contrast-note" role="status" hidden></div>
@@ -44,12 +44,11 @@ export class WeatherTilesCard extends ELEMENT {
 
   setConfig(config) {
     if (!config || typeof config !== "object") throw new Error(localizer(this._hass)("error.config"));
-    if(!equal(config,this._saved)){
-      this._selection={};
-      this._dialog?.close();
-      this._saved={...config};
-    }
-    this._config = { ...config };
+    if(equal(config,this._saved))return;
+    this._selection={};
+    this._dialog?.close();
+    this._saved={...config};
+    this._config = normalizedStyle(config);
     this._applyLook();
     for (const key of WATCHED) this._config[key] = typeof config[key] === "string" ? config[key].trim() : "";
     this.toggleAttribute("manual-height", config.height_mode === "manual" && configured(this._config));
@@ -58,10 +57,15 @@ export class WeatherTilesCard extends ELEMENT {
 
   _applyLook(){
     const config=this._config;
-    const look = studioLook(config,this._hass,this,localizer(this._hass));
+    if(this.setAttribute)this.setAttribute("data-theme",studioMode({},this._hass)?"dark":"light");
+    const look = themeLook(config,this._hass,this,localizer(this._hass));
     for(const k of this._lastVars||[])if(!(k in look.vars))this._rows.style.removeProperty?.("--"+k);
     this._lastVars=Object.keys(look.vars);
     this._rows.className=config.studio?"":[config.follow_theme===true?"theme":"",preset(config)==="clear"?"clear":""].join(" ");
+    if(config.tile_theme||config.design){
+      const paint=config.design?.paint;
+      this._rows.className+=" wt "+(paint==="Home Assistant accent"?"accent":paint==="Custom gradient"?"smooth":"");
+    }
     for (const [key, value] of Object.entries(look.vars)) this._rows.style.setProperty("--" + key, String(value));
     this._note.textContent = look.warnings.join(" ");
     this._note.hidden = !this.preview || !look.warnings.length;
@@ -102,7 +106,13 @@ export class WeatherTilesCard extends ELEMENT {
       const width = entry.contentRect.width;
       if (width !== this._width) {
         this._width = width;
-        this._queueRender();
+        // Moving tiles changes the height of the observed element. Defer that
+        // write until after the observer delivery phase, once per frame.
+        if(!globalThis.requestAnimationFrame)this._queueRender();
+        else if(this._resizeFrame==null)this._resizeFrame=requestAnimationFrame(()=>{
+          this._resizeFrame=null;
+          if(this.isConnected)this._queueRender();
+        });
       }
     });
     this._resize.observe(this);
@@ -121,6 +131,8 @@ export class WeatherTilesCard extends ELEMENT {
     this._dialog?.close();
     this._sky.disconnect();
     this._resize?.disconnect();
+    if(this._resizeFrame!=null)globalThis.cancelAnimationFrame?.(this._resizeFrame);
+    this._resizeFrame=null;
     this.ownerDocument.removeEventListener?.("visibilitychange", this._onVisible);
     clearTimeout(this._clockTimer);
     this._clockTimer = undefined;
@@ -149,7 +161,7 @@ export class WeatherTilesCard extends ELEMENT {
   }
 
   get _minimumWidth() {
-    return setting(this._config?.minimum_card_width, 84, LOWEST_TILE, WIDEST_TILE);
+    return setting(this._config?.minimum_card_width, 84, LOWEST_TILE, WIDEST_TILE)+2*(this._config?.design?.padding||0);
   }
 
   _disconnectForecast() {
@@ -188,7 +200,7 @@ export class WeatherTilesCard extends ELEMENT {
       this._layout = undefined;
       return;
     }
-    if(config.studio)this._applyLook();
+    if(config.studio&&!config.tile_theme)this._applyLook();
     const now = Date.now();
     const doc = this.ownerDocument;
     const zone = hass.config?.time_zone || "UTC";
@@ -203,7 +215,11 @@ export class WeatherTilesCard extends ELEMENT {
     this._tiles=tiles;
     const gap=this._gap,counts=balancedRows(tiles.length,this._width,this._minimumWidth,gap);
     const iconExtra=tiles.some(t=>t.icon)?Math.max(0,styleOptions(config).icon_size-27):0;
-    this._expanded=alignRows(tiles,counts)+iconExtra;
+    const d=config.design||{};
+    const bars=alignRows(tiles,counts);
+    const spaces=tiles.reduce((max,t)=>Math.max(max,Object.values(t.slots).filter(Boolean).length),0);
+    this._expanded=bars+iconExtra+2*(d.padding||0)+spaces*(d.spacing||0)+(tiles.some(t=>t.hasFooter)?2*(d.footSpace||0):0);
+    this._rows.style.setProperty("--wt-foot-height",21+2*(d.footSpace||0)+"px");
     this._rows.style.setProperty("--icon-extra",iconExtra+"px");
     this._rows.style.setProperty("--base-rows",String(120-collapsedHeight(config)));
     this._rows.style.setProperty("--expanded",this._expanded+"px");

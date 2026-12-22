@@ -85,21 +85,21 @@ ha-card { background: none; border: 0; box-shadow: none; }
   min-height: 0; min-width: 0;
 }
 .wx-header {
-  font-size: calc(var(--title) * 1px); font-weight: var(--title-weight); letter-spacing: .07em;
+  font-size: var(--wt-title,calc(var(--title) * 1px)); font-weight: var(--title-weight); letter-spacing: .07em;
   gap: 5px;
 }
 .wx .wx-header { letter-spacing: .01em; gap:0; }
 .wx-header>span{margin-inline-start:3px}
 .wx-header > span { white-space: nowrap; }
 .wx-time, .wx-stale {
-  font-size: calc(var(--stamp) * 1px); font-weight: var(--body-weight); color: var(--secondary); letter-spacing: 0;
+  font-size: var(--wt-stamp,calc(var(--stamp) * 1px)); font-weight: var(--body-weight); color: var(--secondary); letter-spacing: 0;
 }
 .wx-stale { color: var(--primary); font-weight: 700; }
 /* The icon gets a fixed box. Only the content-width pair is centered. */
 .wx .wx-sky {
   display: grid !important; grid-template-columns: max-content;
   place-content: center !important; place-items: center;
-  font-size: calc(var(--amount) * 1px); font-weight: var(--body-weight); color: var(--precip);
+  font-size: var(--wt-amount,calc(var(--amount) * 1px)); font-weight: var(--body-weight); color: var(--precip);
   --wx-ico: calc(var(--symbol) * 1px);
 }
 .wx .wx-sky .wx-pair {
@@ -123,11 +123,11 @@ ha-card { background: none; border: 0; box-shadow: none; }
   display: inline-block; margin: 0 !important; padding: 0 !important;
   width: max-content !important; text-align: left; line-height: 1;
 }
-.wx-main { font-size: calc(var(--main) * 1px); font-weight: var(--main-weight); letter-spacing: -.025em; }
-.wx-sub { font-size: calc(var(--low) * 1px); font-weight: var(--body-weight); color: var(--secondary); padding-bottom: 3px; }
+.wx-main { font-size: var(--wt-main,calc(var(--main) * 1px)); font-weight: var(--main-weight); letter-spacing: -.025em; }
+.wx-sub { font-size: var(--wt-subsize,calc(var(--low) * 1px)); font-weight: var(--body-weight); color: var(--secondary); padding-bottom: 3px; }
 .wx-max { color: var(--primary); }
 .wx-wind {
-  font-size: min(calc(var(--wind) * 1px),var(--foot-max,100px)); font-weight: var(--body-weight); font-style: normal;
+  font-size: min(var(--wt-wind,calc(var(--wind) * 1px)),var(--foot-max,100px)); font-weight: var(--body-weight); font-style: normal;
   color: var(--wind-color); background: var(--foot); border-top: var(--local-divider,var(--divider)); box-sizing: border-box;
 }
 .wx-track{position:relative;width:86%;height:8px;border-radius:6px;background:#8da3ba54}
@@ -143,18 +143,18 @@ ha-card { background: none; border: 0; box-shadow: none; }
 }
 #contrast-note { font-size: .875rem; color: var(--primary-text-color); padding: 6px; }
 @supports (width: 1cqw) {
-  .wx-header { font-size: min(calc(var(--title) * var(--scale)), var(--fit-title)); gap:0; }
-  .wx-time, .wx-stale { font-size: calc(var(--stamp) * var(--scale)); }
+  .wx-header { font-size: min(var(--wt-title,calc(var(--title) * var(--scale))), var(--fit-title)); gap:0; }
+  .wx-time, .wx-stale { font-size: var(--wt-stamp,calc(var(--stamp) * var(--scale))); }
   /* Give two-digit local times a margin and reserve room for the age label. */
-  .wx-time { font-size: min(calc(var(--stamp) * var(--scale)), var(--fit-stamp)); }
-  .wx-now .wx-time { font-size: min(calc(var(--stamp) * var(--scale)), var(--fit-stamp), 9.7cqw); }
-  .wx .wx-sky { font-size: calc(var(--amount) * var(--scale)); --wx-ico: min(calc(var(--symbol) * var(--scale)),calc(29px + var(--icon-extra,0px)),54px); }
+  .wx-time { font-size: min(var(--wt-stamp,calc(var(--stamp) * var(--scale))), var(--fit-stamp)); }
+  .wx-now .wx-time { font-size: min(var(--wt-stamp,calc(var(--stamp) * var(--scale))), var(--fit-stamp), 9.7cqw); }
+  .wx .wx-sky { font-size: var(--wt-amount,calc(var(--amount) * var(--scale))); --wx-ico: min(calc(var(--symbol) * var(--scale)),calc(29px + var(--icon-extra,0px)),54px); }
   .wx .wx-sky .wx-pair:has(.wx-pop){--wx-ico:min(calc(var(--symbol) * var(--scale)),calc(29px + var(--icon-extra,0px)),54px,56cqw)}
   .wx .wx-sky .wx-pair { gap: min(var(--icon-gap), 14cqw); }
-  .wx-main { font-size: min(calc(var(--main) * var(--scale)), var(--fit-main), calc(var(--main) * 1.3px), 54px); }
-  .wx-sub { font-size: min(calc(var(--low) * var(--scale)), calc(var(--scale)*16.3), var(--fit-sub)); }
-  .wx-now .wx-sub { font-size: min(calc(var(--low) * var(--scale) * .933), calc(var(--scale)*16.3), var(--fit-sub)); }
-  .wx-wind { font-size: min(calc(var(--wind) * var(--scale)), var(--fit-wind)); }
+  .wx-main { font-size: min(var(--wt-main,calc(var(--main) * var(--scale))), var(--fit-main), calc(var(--main) * 1.3px), 54px); }
+  .wx-sub { font-size: min(var(--wt-subsize,calc(var(--low) * var(--scale))), calc(var(--scale)*16.3), var(--fit-sub)); }
+  .wx-now .wx-sub { font-size: min(var(--wt-subsize,calc(var(--low) * var(--scale) * .933)), calc(var(--scale)*16.3), var(--fit-sub)); }
+  .wx-wind { font-size: min(var(--wt-wind,calc(var(--wind) * var(--scale))), var(--fit-wind)); }
 }
 
 .wx-header .wx-title{margin-inline-start:0;min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -162,12 +162,12 @@ ha-card { background: none; border: 0; box-shadow: none; }
 .wx-header .wx-title,.wx-wind,.wx-sub{unicode-bidi:isolate}
 .wx-wind{overflow:hidden;text-overflow:ellipsis}
 /* Keep the time visible below long translated headings on narrow tiles. */
-.wx .wx-header.wx-stacked{flex-direction:column;font-size:min(calc(var(--title) * 1px),13px);line-height:1.05}
+.wx .wx-header.wx-stacked{flex-direction:column;font-size:min(var(--wt-title,calc(var(--title) * 1px)),13px);line-height:1.05}
 .wx-stacked>span{max-width:96%;margin-inline-start:0}
-.wx-header.wx-stacked .wx-time,.wx-header.wx-stacked .wx-stale{max-width:96%;font-size:min(calc(var(--stamp) * 1px),10px)}
+.wx-header.wx-stacked .wx-time,.wx-header.wx-stacked .wx-stale{max-width:96%;font-size:min(var(--wt-stamp,calc(var(--stamp) * 1px)),10px)}
 @supports(width:1cqw){
-  .wx .wx-header.wx-stacked{font-size:min(calc(var(--title) * var(--scale)),var(--fit-title),10cqh)}
-  .wx-header.wx-stacked .wx-time,.wx-header.wx-stacked .wx-stale{font-size:min(calc(var(--stamp) * var(--scale)),9cqw,8cqh)}
+  .wx .wx-header.wx-stacked{font-size:min(var(--wt-title,calc(var(--title) * var(--scale))),var(--fit-title),10cqh)}
+  .wx-header.wx-stacked .wx-time,.wx-header.wx-stacked .wx-stale{font-size:min(var(--wt-stamp,calc(var(--stamp) * var(--scale))),9cqw,8cqh)}
 }
 
 .wx-link{position:absolute;inset:0;top:0;bottom:0;left:0;right:0;z-index:1;border-radius:inherit}

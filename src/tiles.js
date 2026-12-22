@@ -77,7 +77,7 @@ function tileElement(doc, tile, unit, existing, format) {
   }
   row(tile.icon||tile.precip,"minmax(calc(27px + var(--icon-extra,0px)),29fr)",`<div class="wx-sky"><span class="wx-pair">${tile.icon ? `<span class="wx-symbol">${tile.sky?"":`<ha-icon icon="${tile.icon}"></ha-icon>`}</span>` : ""}${tile.precip ? '<span class="wx-pop">' + html(tile.precip) + '</span>' : ''}</span></div>`,slots.sky);
   row(high,"minmax(0,32fr)",`<div class="wx-main">${high}</div>`,slots.main);
-  row(range,"minmax(0,17fr)",`<div class="wx-sub" style="--fit-sub:${Math.min(17,145/rangeLength)}cqw">${range}</div>`,slots.sub);
+  row(range,"minmax(0,17fr)",`<div class="wx-sub${obs&&!low?" only-high":""}" style="--fit-sub:${Math.min(17,145/rangeLength)}cqw">${range}</div>`,slots.sub);
   const bar=tile.range;
   row(bar,"16px",`<div><div class="wx-track" title="${html(tile.rangeLabel||"")}"><span style="left:${bar?.left}%;width:${bar?.width}%;${bar?.paint?"background:"+bar.paint:""}"></span>${bar?.dot==null?"":`<i style="left:${bar.dot}%"></i>`}</div></div>`,slots.bar);
   const label=tile.footer||"";
@@ -86,7 +86,7 @@ function tileElement(doc, tile, unit, existing, format) {
   const foot=tile.choices.length
     ? `<button type="button" class="wx-wind" aria-haspopup="dialog" aria-label="${html(action)}" title="${html(action)}" style="${footStyle}">${html(label||"⋯")}</button>`
     : `<div class="wx-wind"></div>`;
-  row(tile.hasFooter,"minmax(21px,20fr)",foot,slots.foot);
+  row(tile.hasFooter,"minmax(var(--wt-foot-height,21px),20fr)",foot,slots.foot);
   const link=path?`<a class="wx-link" href="${html(path)}" aria-label="${html(tile.label)}"></a>`:"";
   el.innerHTML = `
     <div class="wx-frame" style="${tile.accent?"--temp-accent:"+tile.accent+";":""}--fit-main:${mainFit}cqw;--fit-title:${titleFit}cqw;--fit-stamp:${stampFit}cqw">

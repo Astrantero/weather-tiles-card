@@ -50,7 +50,9 @@ function temperatureGraphics(tiles,config,unit){
   const pos=v=>Math.round((v-start)*100/span);
   for(const {tile,current,low,high} of complete){
     tile.range={left:pos(low),width:Math.max(1,pos(high)-pos(low)),
-      paint:temperaturePaint(low,high,bands),
+      paint:config.design?.paint==="Smooth gradient"?
+        "linear-gradient(90deg,"+bandFor(low,bands)[2]+","+bandFor(high,bands)[2]+")":
+        temperaturePaint(low,high,bands),
       dot:current===null?null:pos(Math.max(low,Math.min(high,current)))};
   }
 }

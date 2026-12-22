@@ -28,6 +28,8 @@ npm run build:dev
 | Tile markup, layout and forecast subscriptions | `src/tiles.js` and `src/card.js` |
 | Footer choices, calendar matching and selection dialog | `src/footer.js` |
 | Temperature bands, forecast accents and daily bars | `src/temperature.js` |
+| Theme schema, tokens, validation, library | `src/themes.js` |
+| Theme management and customization | `src/theme-editor.js` and `src/studio.js` |
 | Visual editor | `src/editor.js` and `src/editor-style.js` |
 | Registration, version and build order | `src/register.js`, `package.json` and `scripts/build.mjs` |
 
@@ -35,7 +37,7 @@ The script combines source files in a fixed order into one ES module. They share
 
 ## Add a translation
 
-Start small. The production language file for v0.4.1 is English. A partial translation works, so you can check wording in context before translating the entire editor.
+Start small. The production language file for v0.5.2 is English. A partial translation works, so you can check wording in context before translating the entire editor.
 
 1. Create a UTF-8 JSON file under `translations/` using a canonical language tag such as `fr.json`. Use `fr-CA.json` when a regional variant needs different wording.
 2. Copy the keys you want from `en.json`. Translate only their values. Keep named placeholders such as `{value}` and `{count}` intact. You may move them within the sentence. Use plain text and keep tile headings short.

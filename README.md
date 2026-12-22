@@ -1,18 +1,19 @@
 # Weather Tiles Card by Astrantero
 
-**Your station outside. Your forecast ahead. One row of weather tiles that fits your dashboard.**
+**Put your station’s current conditions next to a forecast you trust. Choose the details, the layout and the look.**
 
-![Current conditions and a week of daily forecasts](preview.png)
+Weather Tiles Card is a configurable Home Assistant dashboard card. Start with a single weather entity, use individual station sensors for NOW, or combine the two. Choose a station thermometer and keep everything else from your weather service. Tap a footer to swap wind for humidity across the outlook.
 
-Use your own thermometer for NOW, your favorite weather entity for the forecast, and a tap on the footer to switch from wind to humidity. Or choose one weather entity and let the card do the rest.
+![Weather Tiles Card in Signature, Home Assistant Theme and No Background on light and dark dashboards](images/themes.png)
 
-**New in v0.5.1** · Only have an hourly or day/night forecast? You can now get daily tiles directly. No conversion template or helper is required.
+**One card can fit several dashboards.** Give a kitchen tablet a full week of animated weather, put just NOW on your phone, or use a quiet five-day forecast beside your calendar. Save any of those looks as a theme and reuse it with a different station.
 
 ## Quick start
 
 1. In Marketplace, install **Weather Tiles Card**. If it isn't listed, add `https://github.com/Astrantero/weather-tiles-card` as a custom dashboard repository.
 2. Edit your dashboard and add **Weather Tiles Card**.
-3. Open **Weather → General**, select your weather entity and save. **All available** shows every supplied day. Choose **Custom** to start with seven days and adjust from 0 to 14.
+3. Open **Weather → Quick setup**, select your weather entity. **All available** shows every supplied day. Choose **Custom** to start with seven days and adjust from 0 to 14.
+4. Keep **Signature** or open **Themes** to try another look. Save the card.
 
 Prefer YAML? Replace `weather.home` with your entity.
 
@@ -20,10 +21,26 @@ Prefer YAML? Replace `weather.home` with your entity.
 type: custom:weather-tiles-card
 entity: weather.home
 all_days: true
+tile_theme: signature
+icon_style: dimensional
 studio:
   mode: auto
   background: 0
 ```
+
+## Choose a look
+
+| Theme | Why choose it |
+| --- | --- |
+| **Signature** | Astrantero blue gradients, dimensional icons and a lighter blue palette for dark dashboards. |
+| **Home Assistant Theme** | The dashboard supplies the surfaces, text, type and edges. Change Home Assistant’s theme and inherited values follow. |
+| **No Background** | Place weather directly on a dashboard surface. The tiles have transparent bodies and footers with no default outlines or shadows. |
+
+**Try this** — Start with Home Assistant Theme, open **Typography** and enlarge Temperature. Turn on **Temperature Range Graphic**. Save the card for a one-off design, or choose **Save as new theme** to reuse the look. Your weather entities stay on the card.
+
+Saved themes live in this browser for this Home Assistant user and site. **Manage & transfer** backs them up or moves them to another device. Each dashboard card keeps its own appearance, even if the saved theme disappears.
+
+[Customize, save and share a theme](docs/THEMES.md) · [Explore the editor](images/theme-editor.png)
 
 ## A daily outlook from three forecast formats
 
@@ -43,7 +60,7 @@ Even 18 hours can miss an early low or late high. The displayed precipitation ch
 
 ![Five-day forecast](images/five.png)
 
-Tiles wrap into balanced rows as the available width changes. Hide a row across all visible tile types to reclaim space. Under **Appearance**, choose a background, select a Light or Dark NOW or TODAY tile, and tailor the colors. TODAY styles every forecast day. Open **Appearance → Temperature Range Graphic** to show a color bar below the temperatures. Choose icons from 17 to 54 px. Text colors open with the tile’s current values. **Copy to → All** applies a palette across all four styles. Time and date visibility live under **Weather → Primary Entities** for the corresponding tile type.
+Tiles wrap into balanced rows as the available width changes. Hide a row across all visible tile types to reclaim space. Under **Themes**, open Backgrounds or Text colors, select a Light or Dark NOW or TODAY tile, and tailor the colors. TODAY styles every forecast day. Open **Themes → Temperature Range Graphic** to show a color bar below the temperatures. Choose icons from 17 to 54 px. Text colors open with the tile’s current values. **Copy to → All** copies your overrides across all four styles. Time and date visibility live under **Weather → Primary Entities** for the corresponding tile type.
 
 ![Dimensional weather icons](images/motion.gif)
 
@@ -62,9 +79,9 @@ Use these if you want reusable entities for other dashboards or automations. For
 
 <details><summary>Manual installation and local testing</summary>
 
-Copy `weather-tiles-card.js` to `/config/www/` and register `/local/weather-tiles-card.js?v=0.5.1` as a JavaScript module. Avoid registering a second production copy if Marketplace manages the card.
+Copy `weather-tiles-card.js` to `/config/www/` and register `/local/weather-tiles-card.js?v=0.5.2` as a JavaScript module. Avoid registering a second production copy if Marketplace manages the card.
 
-To test alongside Marketplace, use the ZIP's `local-testing/weather-tiles-card-dev.js` instead. Copy it to `/config/www/`, update the DEV resource to `/local/weather-tiles-card-dev.js?v=0.5.1-dev2` and use `type: custom:weather-tiles-card-dev` on a test dashboard. Reload the browser. The offline editor included in the package uses simulated weather.
+To test alongside Marketplace, use the ZIP's `local-testing/weather-tiles-card-dev.js` instead. Copy it to `/config/www/`, update the DEV resource to `/local/weather-tiles-card-dev.js?v=0.5.2-dev1` and use `type: custom:weather-tiles-card-dev` on a test dashboard. Reload the browser. The offline editor included in the package uses simulated weather.
 
 </details>
 
