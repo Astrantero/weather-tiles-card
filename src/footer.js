@@ -45,7 +45,6 @@ function finishTile(tile,c,format){
     return {id:o.id,link,label,value:o.value,text:[short,o.value].filter(Boolean).join(" ")};
   });
   tile.selected=footerFor(c,kind);
-  tile.divider=c.range_position==="divider"||c.range_position==="wind";
 }
 function resolveFooters(tiles){
   for(const current of [true,false]){

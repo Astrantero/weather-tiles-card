@@ -12,14 +12,15 @@ export class WeatherTilesCard extends ELEMENT {
 
   static getStubConfig(hass) {
     const entities = Object.values(hass?.states || {}).filter((state) => state.entity_id?.startsWith("weather."));
-    const entity = entities.find((state) => state.attributes?.supported_features & FORECAST_DAILY) ?? entities[0];
+    const entity = entities.find((state) => state.attributes?.supported_features & FORECAST_DAILY) ?? entities.find(state=>state.attributes?.supported_features&2) ?? entities.find(state=>state.attributes?.supported_features&4) ?? entities[0];
     return { entity: entity?.entity_id || "", all_days:true, minimum_card_width: 84, icon_style:"dimensional", precipitation_mode:"smart",studio:{mode:"auto",background:0} };
   }
 
   constructor() {
     super();
     this._sky = new SkyAnimator(this);
-    this._feeds = new Map();
+    this._session=new ForecastSession(()=>this._queueRender());
+    this._feeds=this._session._feeds;
     this._tileCache = new Map();
     this._forecastStatus = "";
     this._width = 0;
@@ -152,95 +153,14 @@ export class WeatherTilesCard extends ELEMENT {
   }
 
   _disconnectForecast() {
-    for (const feed of this._feeds.values()) this._release(feed);
-    this._feeds.clear();
-    this._forecast = undefined;
-    this._forecastStatus = "";
+    this._session.close();
+    this._forecast=undefined;
+    this._forecastStatus="";
   }
-
-  _release(feed) {
-    feed.closed = true;
-    if (feed.unsubscribe) Promise.resolve().then(() => feed.unsubscribe()).catch(() => {});
-  }
-
-  _subscribe(id, connection) {
-    const feed = { status: "status.loading" };
-    this._feeds.set(id, feed);
-    Promise.resolve().then(() => {
-      if (feed.closed) return;
-      return connection.subscribeMessage((event) => {
-        if (feed.closed) return;
-        feed.data = { rows: Array.isArray(event?.forecast) ? event.forecast : [],
-          issued: event?.issued_at ?? event?.generated_at };
-        feed.status = "";
-        this._queueRender();
-      }, { type: "weather/subscribe_forecast", entity_id: id, forecast_type: "daily" });
-    }).then((unsubscribe) => {
-      if (feed.closed) return unsubscribe?.();
-      feed.unsubscribe = unsubscribe;
-    }).catch(() => {
-      if (feed.closed) return;
-      feed.retryAt = Date.now() + 60_000;
-      feed.failedState = this._hass.states[id];
-      feed.status = "status.failed";
-      this._queueRender();
-    });
-    return feed;
-  }
-
-  // Prefer one complete dated feed. Keep higher-priority subscriptions listening for recovery.
-  _syncForecast(now) {
-    const { _config: config, _hass: hass } = this;
-    if (!forecastDays(config)) return this._disconnectForecast();
-    const connection = hass.connection;
-    if (connection !== this._connection) this._disconnectForecast();
-    this._connection = connection;
-    const calendar = homeCalendar(hass.config?.time_zone || "UTC");
-    const today = calendar.keyFor(now);
-    const end = Date.parse(today) + DAY_MS * forecastDays(config);
-    const usable = (data) => data?.rows?.some((row) => {
-      const key = calendar.keyForValue(row?.datetime || row?.date, config.utc_midnight_is_date);
-      return key && key >= today && Date.parse(key) < end && usableRow(row);
-    });
-    const sensor = config.forecast_entity && sensorForecast(hass.states[config.forecast_entity]);
-    let chosen = usable(sensor) ? sensor : undefined;
-    const keep = new Set();
-    let status = "";
-    for (const id of new Set([config.forecast_weather_entity, config.entity])) {
-      if (chosen || !id) continue;
-      const weather = hass.states[id];
-      const attrs = weather?.attributes || {};
-      let feed = this._feeds.get(id);
-      if (feed?.retryAt && (now >= feed.retryAt || weather !== feed.failedState)) {
-        this._release(feed);
-        this._feeds.delete(id);
-        feed = undefined;
-      }
-      if (!weather && !feed) {
-        status = status || "status.missing";
-        continue;
-      }
-      const flags = attrs.supported_features;
-      if (!feed && typeof flags === "number" && !(flags & FORECAST_DAILY)) {
-        status = status || "status.unsupported";
-        continue;
-      }
-      if (!connection) continue;
-      keep.add(id);
-      feed = feed || this._subscribe(id, connection);
-      if (attrs.temperature_unit) feed.temperatureUnit = attrs.temperature_unit;
-      if (attrs.wind_speed_unit) feed.windUnit = attrs.wind_speed_unit;
-      if (usable(feed.data)) chosen = { ...feed.data, temperatureUnit: feed.temperatureUnit, windUnit: feed.windUnit, meta:attrs };
-      else status = status || feed.status;
-    }
-    for (const [id, feed] of this._feeds) {
-      if (!keep.has(id)) {
-        this._release(feed);
-        this._feeds.delete(id);
-      }
-    }
-    this._forecast = chosen;
-    this._forecastStatus = chosen ? "" : status;
+  _syncForecast(now){
+    this._session.sync(this._hass,this._config,now);
+    this._forecast=this._session.chosen||(this._session.hasPeriods?{rows:[],type:"incomplete"}:undefined);
+    this._forecastStatus=this._session.status;
   }
 
   _queueRender() {
@@ -282,7 +202,9 @@ export class WeatherTilesCard extends ELEMENT {
     const { tiles, temperatureUnit, hasForecast, format } = weatherTiles(hass,{...config,...this._selection},this._forecast,now);
     this._tiles=tiles;
     const gap=this._gap,counts=balancedRows(tiles.length,this._width,this._minimumWidth,gap);
-    this._expanded=alignRows(tiles,counts)+(tiles.some(t=>t.icon)?Math.max(0,styleOptions(config).icon_size-27):0);
+    const iconExtra=tiles.some(t=>t.icon)?Math.max(0,styleOptions(config).icon_size-27):0;
+    this._expanded=alignRows(tiles,counts)+iconExtra;
+    this._rows.style.setProperty("--icon-extra",iconExtra+"px");
     this._rows.style.setProperty("--base-rows",String(120-collapsedHeight(config)));
     this._rows.style.setProperty("--expanded",this._expanded+"px");
     // Keep links and unchanged icon nodes alive while temperatures or timestamps change.

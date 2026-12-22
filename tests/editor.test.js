@@ -66,7 +66,11 @@ test("editor builds all tabs with sliders and paired numeric inputs for each num
     }
   }
   for(const f of fields.filter(x=>!seen.has(x.name))){
-    const id=f.name.slice(0,-7);e.$("tab-Weather").onclick();
+    if(["show_time","show_dates"].includes(f.name)){
+      e.$("tab-Weather").onclick();const scope=f.name==="show_time"?"now":"forecast";
+      e.$(scope+"-body").onclick();assert.ok(e.$("field-"+f.name));seen.add(f.name);continue;
+    }
+    const id=f.name.slice(0,-7);e.$("tab-Weather").onclick();e.$("now-body").onclick();
     e.$(e.kind+"-footer").onclick();
     const key=id.startsWith("wind_")?"wind":id==="observation_time"?"show_time":id;
     if(!e.$("edit-"+key))e.$(e.kind+"-body").onclick();
@@ -174,7 +178,7 @@ test("separate element lists and master wind switch keep prior choices",()=>{
 test("inspect daily extras only while editing forecasts and release on leaving",async()=>{
  const e=editor();
  let subscriptions=0,releases=0;
- e.hass={states:{},connection:{subscribeMessage(cb){
+ e.hass={states:{"weather.home":{attributes:{supported_features:1}}},connection:{subscribeMessage(cb){
    subscriptions++;cb({forecast:[{snowfall:0,temperature:2,other:{},snowfall_unit:"in"}]});
    return ()=>{releases++};
  }}};
@@ -241,7 +245,7 @@ test("station overrides remain editable without changing the tile body",()=>{
 test("extra forecast parameters remain selectable when a secondary provider fails",async()=>{
  const e=editor({forecast_weather_entity:"weather.alt"});
  let released=0;
- e.hass={states:{},connection:{subscribeMessage(cb,m){
+ e.hass={states:{"weather.alt":{attributes:{supported_features:1}},"weather.home":{attributes:{supported_features:1}}},connection:{subscribeMessage(cb,m){
    if(m.entity_id==="weather.alt")throw new Error("offline");
    cb({forecast:[{freezing_level:2500,freezing_level_unit:"m"}]});
    return ()=>{released++};

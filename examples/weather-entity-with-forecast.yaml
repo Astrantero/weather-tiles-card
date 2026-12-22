@@ -1,0 +1,46 @@
+# Optional: combine local observations with the forecast sensor.
+# Install ONE of the daily forecast sensor examples first.
+# Replace the example source entities and match all units to the data.
+
+template:
+  - weather:
+      - name: "Local Weather"
+        default_entity_id: weather.local_weather
+        unique_id: local_weather_with_forecast
+
+        # Local observations; condition may come from the forecast provider.
+        condition: "{{ states('weather.example_forecast') }}"
+        temperature: "{{ states('sensor.outdoor_temperature') | float(none) }}"
+        humidity: "{{ states('sensor.outdoor_humidity') | float(none) }}"
+        temperature_unit: "°F"
+        wind_speed_unit: "mph"
+        precipitation_unit: "in"
+        pressure_unit: "hPa"
+
+        # Publish the forecast list through the native weather entity API.
+        forecast_daily: >-
+          {% set days = state_attr('sensor.daily_weather_forecast', 'daily') or [] %}
+          {% set allowed = ['datetime', 'condition', 'temperature', 'templow',
+            'apparent_temperature', 'dew_point', 'humidity', 'cloud_coverage',
+            'precipitation', 'precipitation_probability', 'pressure', 'uv_index',
+            'wind_bearing', 'wind_speed', 'wind_gust_speed'] %}
+          {# Set true only if your provider uses UTC midnight as a calendar-date label. #}
+          {% set utc_midnight_is_date = false %}
+          {% set result = namespace(rows=[]) %}
+          {% for day in days if day is mapping %}
+            {% set dt = as_datetime(day.get('datetime'), none) %}
+            {% if dt is not none %}
+              {% set utc_label = utc_midnight_is_date and dt.utcoffset() == timedelta(0)
+                 and dt.hour == 0 and dt.minute == 0 and dt.second == 0 %}
+              {% set day_date = dt.date() if utc_label else as_local(dt).date() %}
+              {% if day_date >= now().date() %}
+              {% set row = namespace(data={}) %}
+              {% for key in allowed if key in day and day[key] is not none %}
+                {% set row.data = dict(row.data, **{key: day[key]}) %}
+              {% endfor %}
+              {% set midnight = today_at('00:00') + timedelta(days=(day_date - now().date()).days) %}
+              {% set result.rows = result.rows + [dict(row.data, datetime=midnight.isoformat())] %}
+              {% endif %}
+            {% endif %}
+          {% endfor %}
+          {{ result.rows }}

@@ -1,0 +1,89 @@
+# Daily observed weather sensors for Home Assistant.
+# Replace the two example source entity IDs and match the source units.
+# The precipitation example is ONLY for interval amounts (delta values).
+
+template:
+  # Daily high and low temperatures
+  - triggers:
+      - trigger: state
+        entity_id: sensor.outdoor_temperature
+        to: null
+      - trigger: time
+        at: "00:00:00"
+      - trigger: homeassistant
+        event: start
+    actions:
+      - variables:
+          temperature: "{{ states('sensor.outdoor_temperature') | float(none) }}"
+          today: "{{ now().date().isoformat() }}"
+    sensor:
+      - name: "Daily High Temperature"
+        unique_id: daily_high_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°F"
+        state: >-
+          {% set previous = this.state | float(none)
+             if this.attributes.get('date') == today else none %}
+          {% if temperature is none %}
+            {{ previous }}
+          {% elif previous is none %}
+            {{ temperature }}
+          {% else %}
+            {{ [temperature, previous] | max }}
+          {% endif %}
+        attributes:
+          date: "{{ today }}"
+
+      - name: "Daily Low Temperature"
+        unique_id: daily_low_temperature
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°F"
+        state: >-
+          {% set previous = this.state | float(none)
+             if this.attributes.get('date') == today else none %}
+          {% if temperature is none %}
+            {{ previous }}
+          {% elif previous is none %}
+            {{ temperature }}
+          {% else %}
+            {{ [temperature, previous] | min }}
+          {% endif %}
+        attributes:
+          date: "{{ today }}"
+
+  # Daily precipitation — interval amounts only, not cumulative totals or rates
+  - triggers:
+      - trigger: state
+        entity_id: sensor.precipitation_increment
+        to: null
+        id: increment
+      - trigger: time
+        at: "00:00:00"
+      - trigger: homeassistant
+        event: start
+    sensor:
+      - name: "Daily Precipitation"
+        unique_id: daily_precipitation
+        device_class: precipitation
+        state_class: total_increasing
+        unit_of_measurement: "in"
+        state: >-
+          {% set total = this.state | float(0)
+             if this.attributes.get('date') == now().date().isoformat() else 0 %}
+          {% if trigger.id == 'increment'
+                and trigger.from_state is not none
+                and trigger.to_state is not none
+                and is_number(trigger.from_state.state) %}
+            {% set amount = trigger.to_state.state | float(none) %}
+            {% if amount is not none and amount >= 0 %}
+              {{ (total + amount) | round(6) }}
+            {% else %}
+              {{ total }}
+            {% endif %}
+          {% else %}
+            {{ total }}
+          {% endif %}
+        attributes:
+          date: "{{ now().date().isoformat() }}"

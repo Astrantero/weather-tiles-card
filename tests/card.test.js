@@ -324,8 +324,8 @@ test("midnight advances TODAY without requiring a new provider message", async (
 test("a provider gaining daily support can subscribe without reloading", async (t) => {
   let calls = 0;
   const hass = createHA({ subscribeMessage() { calls++; return () => {}; } });
-  const hourly = { ...entities["weather.primary"], attributes: { supported_features: 2 } };
-  const card = mounted(t, { entity: "weather.primary" }, { ...hass, states: { "weather.primary": hourly } });
+  const unsupported = { ...entities["weather.primary"], attributes: { supported_features: 0 } };
+  const card = mounted(t, { entity: "weather.primary" }, { ...hass, states: { "weather.primary": unsupported } });
   await wait();
   assert.equal(calls, 0);
   assert.match(card._status.textContent, /does not provide/);
@@ -483,4 +483,50 @@ test("a single forecast temperature is visually unlabeled and has an accessible 
  assert.match(markup(),/wx-sub"[^>]*>31°</);
  assert.doesNotMatch(markup(),/High |Hi |Low /);
  assert.match(card._rows.children[0].children[0].attributes.get("aria-label"),/Low 31/);
+});
+
+for(const [flag,type] of [[4,"twice_daily"],[2,"hourly"]]){
+ test("dashboard uses "+type+" as one local day without a helper",async t=>{
+   const hass=createHA({subscribeMessage(cb,msg){
+     assert.equal(msg.forecast_type,type);
+     cb({forecast:flag===2?hourSeries(22,60):[{datetime:date()+"T04:00:00Z",temperature:22,is_daytime:false},{datetime:date()+"T13:00:00Z",temperature:60,is_daytime:true}]});
+     return ()=>{};
+   }});
+   hass.states["weather.primary"]={...entities["weather.primary"],attributes:{supported_features:flag,temperature_unit:"°F"}};
+   const card=mounted(t,{entity:"weather.primary",show_current:false},hass);
+   await wait();
+   assert.equal(card._lastTileCount,1);
+   assert.equal(card._tiles[0].high,60);assert.equal(card._tiles[0].low,22);
+ });
+}
+test("forecast sensor alone converts hourly Celsius to Fahrenheit",async t=>{
+ const hass=createHA({subscribeMessage(){throw Error("no subscription expected")}});
+ hass.states={"sensor.fc":{state:"ready",attributes:{temperature_unit:"°C",hourly:hourSeries(0,20)}}};
+ const card=mounted(t,{forecast_entity:"sensor.fc",show_current:false},hass);
+ await wait();
+ assert.equal(card._lastTileCount,1);
+ assert.equal(card._tiles[0].high,68);assert.equal(card._tiles[0].low,32);
+});
+
+function hourSeries(low,high){
+ return Array.from({length:18},(_,i)=>({datetime:date()+"T"+String(i).padStart(2,"0")+":00:00Z",temperature:i?high:low}));
+}
+test("forecast without issue time expires on schedule, identical events don't reset age, fresh changes restore date",async t=>{
+ const start=Date.parse("2026-02-01T08:00:00Z");
+ t.mock.timers.enable({apis:["Date","setTimeout"],now:start});
+ let send;
+ const card=mounted(t,{entity:"weather.primary",show_current:false,forecast_stale_minutes:1},createHA({subscribeMessage(fn){send=fn;return ()=>{}}}));
+ await wait();
+ const update=async temperature=>{send({forecast:[{date:date(),temperature}]});await wait()};
+ const header=()=>card._rows.children[0].children[0].innerHTML;
+ await update(45);assert.doesNotMatch(header(),/STALE/);
+ t.mock.timers.tick(45000);await update(45);t.mock.timers.tick(15100);await wait();
+ assert.match(header(),/wx-time wx-stale[^>]*>STALE/);
+ await update(46);assert.doesNotMatch(header(),/STALE/);assert.match(header(),/wx-time">2\/1/);
+});
+test("observed highs cannot create a forecast for a short hourly day",async t=>{
+ const hass=createHA({});
+ hass.states={"sensor.fc":{state:"ready",attributes:{hourly:hourSeries(0,20).slice(1)}},"sensor.high":{state:"75",attributes:{date:date()}}};
+ const card=mounted(t,{forecast_entity:"sensor.fc",forecast_days:3,observed_high_entity:"sensor.high"},hass);
+ await wait();assert.equal(card._tiles.some(tile=>!tile.current),false);
 });

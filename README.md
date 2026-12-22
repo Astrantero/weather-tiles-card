@@ -1,12 +1,20 @@
-# Weather Tiles Card by Astrantero · v0.5.0
+# Weather Tiles Card by Astrantero
 
-Build a Home Assistant dashboard from your weather station, a weather entity or both. Select which values appear, set a different footer for forecasts and tune the colors for light and dark themes.
+**Your station outside. Your forecast ahead. One row of weather tiles that fits your dashboard.**
 
-![Weather Tiles Card](preview.png)
+![Current conditions and a week of daily forecasts](preview.png)
 
-## Production module
+Use your own thermometer for NOW, your favorite weather entity for the forecast, and a tap on the footer to switch from wind to humidity. Or choose one weather entity and let the card do the rest.
 
-Use **weather-tiles-card.js** in this folder. For a new manual installation, copy the module to `/config/www/weather-tiles-card.js` and register `/local/weather-tiles-card.js?v=0.5.0` as a JavaScript module. If Marketplace already supplies the card, use the separate test build below to avoid registering the same element twice.
+**New in v0.5.1** · Only have an hourly or day/night forecast? You can now get daily tiles directly. No conversion template or helper is required.
+
+## Quick start
+
+1. In Marketplace, install **Weather Tiles Card**. If it isn't listed, add `https://github.com/Astrantero/weather-tiles-card` as a custom dashboard repository.
+2. Edit your dashboard and add **Weather Tiles Card**.
+3. Open **Weather → General**, select your weather entity and save. **All available** shows every supplied day. Choose **Custom** to start with seven days and adjust from 0 to 14.
+
+Prefer YAML? Replace `weather.home` with your entity.
 
 ```yaml
 type: custom:weather-tiles-card
@@ -17,41 +25,47 @@ studio:
   background: 0
 ```
 
-Open **Weather → General** to choose All available or Custom. Custom starts at seven days. Set zero for NOW only. Existing explicit counts remain in effect. Under **Current Conditions (NOW) Entities** or **Forecast Entities**, expand Primary Entities or Footer Entities. Choose Edit to configure a source even when hidden. Adjust TODAY independently of the visible temperature fields.
+## A daily outlook from three forecast formats
 
-## Testing alongside Marketplace
+The card prefers **daily → hourly → twice daily**. If the preferred format is unavailable, the next usable forecast becomes one tile per local day. The editor shows which source won under **Forecast Entities → Primary Entities**.
 
-Open **Weather-Tiles-v0.5.0-Editor.html** in a browser to try the editor with sample data. No internet or Home Assistant connection is needed. Changes disappear when you reload.
+You can also supply an existing sensor under **Forecast Entities → Forecast sensor**. Within the same format, the sensor takes priority over the separate forecast weather entity, then the main weather entity. A usable daily series takes priority. Otherwise, an hourly day needs at least 18 distinct hours with temperatures. A missing or short day can use paired day and night temperatures instead. Dates without either are omitted.
 
-1. Copy only `local-testing/weather-tiles-card-dev.js` to `/config/www/weather-tiles-card-dev.js`. If you created the www directory, restart Home Assistant.
-2. In Settings → Dashboards → ⋮ → Resources, add or update one DEV JavaScript module at `/local/weather-tiles-card-dev.js?v=0.5.0-dev2`. If Resources is hidden, enable Advanced mode in your profile. Leave the existing Marketplace module alone.
-3. Hard refresh the browser. Add a manual card to a test dashboard, substituting your weather entity below. Switch to the visual editor.
+Even 18 hours can miss an early low or late high. The displayed precipitation chance is the highest individual period chance. [See the calculations, sensor formats and fallback examples](docs/forecast-sources.md).
 
-```yaml
-type: custom:weather-tiles-card-dev
-entity: weather.home
-all_days: true
-show_current: true
-studio:
-  mode: auto
-  background: 0
-```
+## Choose what belongs on your dashboard
 
-To test your existing configuration, duplicate your installed card and change only its type to `custom:weather-tiles-card-dev`. Existing styles remain active until you select a new background or mode. Choose Signature to try the new controls. Save and reopen the copy to check persistence.
+![NOW and three forecast tiles](images/three.png)
 
-## What to test
+- **Kitchen display** — Show NOW and three days. Tap a footer to try another value. Pick your saved defaults under Footer Entities.
+- **Weather station** — Set Custom to zero days. Under Current Conditions (NOW) Entities, expand Primary Entities and edit Temperature to select your outdoor sensor. Keep weather entity fallback enabled if desired.
+- **Weekend plans** — Turn off Show NOW and choose five forecast days. Add a temperature bar to see the coldest morning and warmest afternoon at a glance.
 
-- **Weather** lets you choose a weather entity, show NOW and set a fixed forecast count. Zero means NOW only. All available follows the dates in the daily forecast. Turn it off to restore the previous count.
-- **Primary entities** follows the order on the tile. Edit the source of a hidden value without enabling it. Sensor overrides and Weather entity fallback are independent. Observed highs, lows and rain totals require sensors.
-- **Footer entities** lets you choose a saved default for each tile type. Check which options to offer and use Edit to set their sources. Choose No footer on both sides to remove the row. Tap a dashboard footer to try a temporary selection. A shared choice changes both tile types when available. Forecast selections apply across days.
-- **Automatic height** removes a row when all displayed tile types turn it off. A manual dashboard height can leave additional space. Try disabling both weather icons, rain today and precipitation chance together.
-- **Appearance** uses four selectable tiles. Choose Light or Dark NOW to edit current conditions. Choose Light or Dark TODAY to style all forecast days. Auto follows Home Assistant’s active theme. Select Custom for four independent surfaces. Adjust borders and shadows by mode, text colors per tile, and typography and spacing across tiles. The temperature scale is shared by outlines and range bars. Apply scale before leaving the scale editor.
-- Try Undo and Redo before saving. Confirm the native entity picker, dashboard theme changes, phone wrapping and any custom forecast sources on your own instance.
+![Five-day forecast](images/five.png)
 
-## Verify or remove
+Tiles wrap into balanced rows as the available width changes. Hide a row across all visible tile types to reclaim space. Under **Appearance**, choose a background, select a Light or Dark NOW or TODAY tile, and tailor the colors. TODAY styles every forecast day. Open **Appearance → Temperature Range Graphic** to show a color bar below the temperatures. Choose icons from 17 to 54 px. Text colors open with the tile’s current values. **Copy to → All** applies a palette across all four styles. Time and date visibility live under **Weather → Primary Entities** for the corresponding tile type.
 
-Run `customElements.get("weather-tiles-card-dev")?.version` in the browser console. Expect `0.5.0-dev2`. For a 404, open the resource URL directly and check the exact filename.
+![Dimensional weather icons](images/motion.gif)
 
-To remove the test, delete the DEV card, DEV resource and DEV file. The other JavaScript bundle in the source folder uses the normal element name. Do not register it alongside Marketplace.
+## Optional Home Assistant templates
 
-The source folder includes the previous gallery and YAML reference for compatibility. Some screenshots show the older editor. Run `npm test` in that folder for the build check and tests. Run `npm run build:dev` to regenerate the isolated module.
+Use these if you want reusable entities for other dashboards or automations. Forecasts and measured weather are separate. The card needs actual observations to show today’s measured extremes and rainfall.
+
+| Goal | Guide and sample YAML |
+| --- | --- |
+| Track observed high, low and rain | [Observation guide](docs/daily-weather-sensors-guide.md) · [Station sensors](examples/daily-weather-sensors.yaml) |
+| Save a native daily forecast | [Forecast guide](docs/daily-forecast-sensor-guide.md) · [Daily sensor](examples/daily-forecast-sensor.yaml) |
+| Reuse daily summaries elsewhere | [From twice daily](examples/daily-forecast-from-twice-daily.yaml) · [From hourly](examples/daily-forecast-from-hourly.yaml) |
+| Combine local observations and a forecast into a weather entity | [Template weather entity](examples/weather-entity-with-forecast.yaml) |
+
+**Before copying YAML**, replace the example entities and match the units. The three forecast sensor examples share an ID, so install only one. The rain template expects interval amounts. If your station already reports rain since midnight, select that sensor directly.
+
+<details><summary>Manual installation and local testing</summary>
+
+Copy `weather-tiles-card.js` to `/config/www/` and register `/local/weather-tiles-card.js?v=0.5.1` as a JavaScript module. Avoid registering a second production copy if Marketplace manages the card.
+
+To test alongside Marketplace, use the ZIP's `local-testing/weather-tiles-card-dev.js` instead. Copy it to `/config/www/`, update the DEV resource to `/local/weather-tiles-card-dev.js?v=0.5.1-dev2` and use `type: custom:weather-tiles-card-dev` on a test dashboard. Reload the browser. The offline editor included in the package uses simulated weather.
+
+</details>
+
+[Configuration reference](CONFIGURATION.md) · [Release notes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)

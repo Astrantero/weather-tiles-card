@@ -76,7 +76,7 @@ const studioCss=`
 .studio-mini.dark{background:#121c2a;color:white}.studio-mini .studio-grid{margin:4px 0;gap:3px}
 .studio-mini button[aria-pressed=true]{background:none;box-shadow:none;outline:2px solid #119beb}
 .studio-grid button:last-child:nth-child(odd){grid-column:1/-1}
-.studio-line input[type=checkbox]{width:21px;height:21px;accent-color:#047dba}
+.studio-line input[type=checkbox]{width:42px;height:26px}
 .studio-panel summary{font-weight:600}.studio-panel details{padding:5px}.studio-panel details .studio-line{padding:0 5px}.studio-panel select{max-width:100%}
 @container(max-width:380px){.studio-grid.comparison{grid-template-columns:1fr}}
 `;
@@ -91,7 +91,7 @@ function studioLine(parent,title){
   const l=studioNode(parent,"div",null,"studio-line");studioNode(l,"span",title);return l
 }
 function studioCheck(parent,title,value,change){
-  const x=studioNode(studioLine(parent,title),"input");x.type="checkbox";x.checked=value;x.setAttribute("aria-label",title);x.onchange=()=>change(x.checked);return x
+  const x=studioNode(studioLine(parent,title),"input");x.type="checkbox";x.setAttribute("role","switch");x.checked=value;x.setAttribute("aria-label",title);x.onchange=()=>change(x.checked);return x
 }
 function studioNumber(parent,title,value,min,max,action){
   const row=studioLine(parent,title),slider=studioNode(row,"input"),n=studioNode(row,"input");
@@ -137,8 +137,8 @@ function studioPreview(ed){
       font(studioNode(sky,"span",j?"35%":metric?"1 mm":"0.04″"),"precip","amount","pop");
       font(studioNode(tile,"strong",deg(j?62:45)),"primary","main","main");
       font(studioNode(tile,"span",j?deg(28):"H "+deg(51)+"  L "+deg(19)),"secondary","low","sub");
-      if(["body","divider"].includes(c.range_position)){
-        const line=studioNode(tile,"div");line.style.cssText="height:4px;width:74%;border-radius:6px;background:"+temperaturePaint(j?28:19,j?62:51,studioBands(c));
+      if(showGraphic(c)){
+        const line=studioNode(tile,"div");line.style.cssText="height:6px;width:84%;border-radius:6px;background:"+temperaturePaint(j?28:19,j?62:51,studioBands(c));
       }
       const f=font(studioNode(tile,"small",j?"NW 12":"W 6"),"wind","wind","foot");f.style.background=v[k+"-foot"];f.style.color=v[k+"-wind"];
     }
@@ -185,13 +185,18 @@ function studioPanel(ed,pane){
       btn(chooser,label,()=>patch({mode}),(s.mode||"auto")===mode).style.gridColumn="auto";
     });
     note(box,"Auto follows the active Home Assistant theme.");
-    const on=["body","divider"].includes(c.range_position);
-    studioCheck(box,"Temperature range",on,x=>ed.change({range_position:x?s.lastBar||"body":"off"}));
-    if(on){
-      const bar=group(box);
-      for(const [v,label] of [["body","Below temperatures"],["divider","Footer divider"]])btn(bar,label,()=>ed.change({range_position:v,studio:{...s,lastBar:v}}),v===c.range_position);
-      paletteButton(box);
-    }
+    const range=node(box,"details");
+    range.open=!!ed.rangeOpen;
+    range.ontoggle=()=>{if(range.isConnected)ed.rangeOpen=range.open};
+    const summary=node(range,"summary");
+    node(summary,"span","↔","glyph");
+    const label=node(summary,"span","Temperature Range Graphic");
+    const on=showGraphic(c);
+    node(label,"small",on?"On · Below temperatures":"Off");
+    const body=node(range,"div",null,"body");
+    studioCheck(body,"Show temperature range",on,x=>{ed.rangeOpen=true;ed.change({range_position:x?"body":"off"})});
+    note(body,"Compare each day’s low and high on one scale. NOW needs both observed extremes.");
+    paletteButton(body);
     heading(box,"Tile background");
     const g=group(box);
     studioPresets.forEach((name,i)=>{
@@ -254,8 +259,6 @@ function studioPanel(ed,pane){
       studioNumber(box,"Border width (px)",s.temperature?Math.max(3,e.width||0):e.width||0,s.temperature?3:0,8,edit("width"));
       if(!s.temperature)studioColor(box,"Border",e.color||(m?"#CBDFFF":"#0B345A"),edit("color"));
       studioNumber(box,"Shadow (%)",e.shadow??12,0,60,edit("shadow"));studioColor(box,"Shadow",e.shade||"#071A40",edit("shade"));
-      studioCheck(box,"Wind speed to gust divider",c.range_position==="wind",v=>ed.change({range_position:v?"wind":"off"}));
-      note(box,"The wind divider replaces the temperature graphic.");
     }else{
       const custom=page==="custom",name=custom?"custom":"text",values=s[name]?.[idx]||{};
       const edit=k=>(v,live)=>sub(name,idx,k,v,live);
@@ -269,15 +272,27 @@ function studioPanel(ed,pane){
         studioNumber(box,"Footer opacity (%)",b.footOpacity,0,100,edit("footOpacity"));
         studioNumber(box,"Divider (%)",b.divider,0,100,edit("divider"));
       }else{
-        studioCheck(box,"Custom text colors",!!values.custom,v=>edit("custom")(v));
-        if(values.custom){
-          const vars=studioLook(c,ed._hass,ed,ed.t,m).vars;
-          studioFonts.forEach((title,j)=>studioColor(box,title,vars[(idx%2?"forecast":"now")+"-"+studioSlots[j]],edit(j)));
-        }else note(box,"Text contrast follows the main and footer backgrounds separately.");
+        const vars=studioLook(c,ed._hass,ed,ed.t,m).vars;
+        const colors=studioSlots.map((slot,j)=>{
+          const k=(idx%2?"forecast":"now")+"-";
+          const value=vars[k+slot]||vars[k+(j===0?"primary":"secondary")];
+          return safeHex(value,(/^rgba?\(/.test(value)?hex(value.match(/\d+/g).slice(0,3).map(Number)):"#FFFFFF"));
+        });
+        studioFonts.forEach((title,j)=>studioColor(box,title,colors[j],(color,live)=>{
+          colors[j]=color;
+          patch({text:{...ed.config.studio?.text,[idx]:{custom:true,...colors}}},live,"text"+idx+j);
+        }));
+        note(box,"Reset selection restores automatic contrast.");
+        box.currentColors=colors;
       }
-      let dest=idx===0?1:0;
-      ed.dropdown(box,"studio-copy","Copy to",studioNames.map((n,i)=>[String(i),n]).filter(([i])=>+i!==idx),String(dest),v=>dest=+v);
-      btn(box,"Copy",()=>patch({[name]:{...ed.config.studio?.[name],[dest]:{...ed.config.studio?.[name]?.[idx]}}}));
+      let dest="all";
+      ed.dropdown(box,"studio-copy","Copy to",[["all","All"],...studioNames.map((n,i)=>[String(i),n]).filter(([i])=>+i!==idx)],dest,v=>dest=v);
+      btn(box,"Copy",()=>{
+        const map={...ed.config.studio?.[name]};
+        const source=custom?map[idx]:{custom:true,...box.currentColors};
+        for(let i=0;i<4;i++)if(i!==idx&&(dest==="all"||i===+dest))map[i]={...source};
+        patch({[name]:map});
+      });
       btn(box,"Reset selection",()=>patch({[name]:{...s[name],[idx]:custom?surfaceDefaults(idx,0,ed):{}}}));
     }
   }

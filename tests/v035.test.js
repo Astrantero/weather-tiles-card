@@ -65,19 +65,10 @@ test("row slots align with one footer and no extra rows",()=>{
 });
 
 
-test("speed-to-gust divider uses one scale, skips incomplete wind and single values",()=>{
- const rows=feed.map((r,i)=>({...r,wind_speed_unit:"mph",wind_speed:10,wind_gust_speed:i?40:20}));
- const [,today,next]=run({range_position:"wind"},{},rows).tiles;
- assert.equal(today.range.width,25);assert.equal(today.range.left,25);
- assert.equal(next.range.width,75);assert.equal(today.divider,true);
- delete rows[0].wind_gust_speed;
- assert.equal(run({range_position:"wind"},{},rows).tiles[1].range,undefined);
- assert.equal(run({range_position:"wind",forecast_footer:"none"},{},rows).tiles[2].range,undefined);
-});
 test("daily sensor wind speed conversion does not reinterpret provider gust units",()=>{
  const rows=[{...feed[0],wind_speed_unit:"km/h",wind_gust_speed:32.18688}];
  const t=run({forecast_sensors:{0:{wind_speed:"sensor.wind"}},range_position:"wind"},{"sensor.wind":state("10","mph")},rows).tiles[1];
  assert.match(t.wind,/10G20 mph/);
- assert.ok(Math.abs(t.range.left-50)<0.001);
+ assert.equal(t.range,undefined);
 });
 

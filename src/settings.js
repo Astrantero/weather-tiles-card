@@ -73,7 +73,7 @@ const SCHEMA_SPEC=[
     {"name":"icon_style","selector":{"select":{"mode":"dropdown","options":[{"value":"classic"},{"value":"dimensional"}]}},"default":"classic"},
     {"name":"icon_motion","selector":{"select":{"mode":"dropdown","options":[{"value":"static"},{"value":"subtle"},{"value":"dynamic"}]}},"default":"subtle"},
     {"name":"icon_contrast","selector":{"select":{"mode":"dropdown","options":[{"value":"auto"},{"value":"light"},{"value":"dark"}]}},"default":"auto"},
-    {"name":"icon_size","selector":{"number":{"min":17,"max":36,"step":1,"mode":"slider","unit_of_measurement":"px"}},"default":27},
+    {"name":"icon_size","selector":{"number":{"min":17,"max":54,"step":1,"mode":"slider","unit_of_measurement":"px"}},"default":27},
     {"name":"icon_gap","selector":{"number":{"min":0,"max":14,"step":1,"mode":"slider","unit_of_measurement":"px"}},"default":5}
   ]},
   {name:"styling",schema:[
@@ -123,7 +123,7 @@ const groups=[
   {"tab":"Weather","id":"general","glyph":"☀","list":["entity","show_current","forecast_days"]},
   {"tab":"Weather","id":"daily","glyph":"↕","list":["adjust_high","adjust_low"]},
   {"tab":"Weather","id":"forecast","glyph":"◷","list":["forecast_weather_entity","forecast_entity","utc_midnight_is_date"]},
-  {"tab":"Appearance","id":"layout","glyph":"▦","list":["height_mode","tile_size","tile_height","minimum_card_width","maximum_card_width","column_gap","row_gap","show_time","show_dates"]},
+  {"tab":"Appearance","id":"layout","glyph":"▦","list":["height_mode","tile_size","tile_height","minimum_card_width","maximum_card_width","column_gap","row_gap"]},
   {"tab":"Appearance","id":"bg","glyph":"◩","list":["now_color","forecast_color","gradient_strength","gradient_direction","gradient_angle","background_opacity"]},
   {"tab":"Appearance","id":"type","glyph":"Aa","list":["text_mode","link_colors","heading_size","heading_weight","temperature_size","temperature_weight","stamp_size","secondary_size","precip_size","support_weight","now_primary_color","forecast_primary_color","now_secondary_color","forecast_secondary_color","now_precip_color","forecast_precip_color"]},
   {"tab":"Appearance","id":"icon","glyph":"☁","list":["icon_style","icon_motion","icon_contrast","icon_size","icon_gap","now_icon_color","forecast_icon_color"]},

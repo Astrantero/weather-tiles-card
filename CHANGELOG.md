@@ -1,5 +1,17 @@
 # Release notes
 
+## v0.5.1 · Automatic daily forecasts
+
+- Prefer daily, hourly (18 distinct hours minimum) and then complete day/night pairs.
+- Reduce footer height. Give the temperature range its own section and display it below temperatures. Remove wind and footer graphic positions.
+- Open text colors directly with current values. Copy to all by default. Improve switches and support 54 px icons.
+- Use the timestamp size for STALE and track changes to forecasts without issue times.
+
+- Use daily, twice-daily or hourly weather entities and forecast sensors. The editor identifies the chosen source and format.
+- Summarize periods by local date and return to daily forecasts when they recover.
+- Include five optional templates and guides for forecasts and observed daily values.
+- No changes to observed sensor requirements or the one-tile-per-day layout.
+
 ## 0.5.0 · Weather and Appearance editors
 
 - Edit primary and footer entities in collapsible NOW and Forecast sections. Preserve the scroll position while editing.

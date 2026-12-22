@@ -1,0 +1,170 @@
+# Weather Tiles Card — daily forecast sensor from twice-daily forecasts
+# Install this OR the native daily OR the hourly example, not all three.
+# Replace all three occurrences of weather.example_forecast.
+
+template:
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        hours: "/1"
+      - trigger: state
+        entity_id: weather.example_forecast
+        from: "unavailable"
+      - trigger: state
+        entity_id: weather.example_forecast
+        from: "unknown"
+    actions:
+      - variables:
+          source: weather.example_forecast
+          # morning: assign evening-starting nights to the next calendar date.
+          # tonight: assign midnight/early-morning nights to the previous date.
+          night_assignment: morning
+          response: {}
+      - action: weather.get_forecasts
+        target:
+          entity_id: "{{ source }}"
+        data:
+          type: twice_daily
+        response_variable: response
+        continue_on_error: true
+      - variables:
+          forecast: >-
+            {{ response.get(source, {}).get('forecast', [])
+               if response is mapping else [] }}
+          fetched_at: "{{ now().isoformat() }}"
+      - variables:
+          daily: >-
+            {% set groups = namespace(days={}) %}
+            {% set items = forecast if forecast is sequence and forecast is not string
+               and forecast is not mapping else [] %}
+            {% for period in items if period is mapping %}
+              {% set dt = as_datetime(period.get('datetime'), none) %}
+              {% set daytime = period.get('is_daytime') %}
+              {% if dt is not none and daytime is boolean %}
+                {% set local = as_local(dt) %}
+                {% set date = local.date() %}
+                {% if not daytime %}
+                  {% if night_assignment == 'morning' and local.hour >= 12 %}
+                    {% set date = date + timedelta(days=1) %}
+                  {% elif night_assignment == 'tonight' and local.hour < 12 %}
+                    {% set date = date - timedelta(days=1) %}
+                  {% endif %}
+                {% endif %}
+                {% if date >= now().date() %}
+                  {% set day = date.isoformat() %}
+                  {% set groups.days = dict(groups.days, **{
+                    day: groups.days.get(day, []) + [period]}) %}
+                {% endif %}
+              {% endif %}
+            {% endfor %}
+
+            {% set result = namespace(rows=[]) %}
+            {% set valid = ['exceptional','hail','lightning-rainy','lightning',
+              'snowy-rainy','snowy','pouring','rainy','fog','windy-variant',
+              'windy','partlycloudy','cloudy','sunny','clear-night'] %}
+            {% for day, periods in groups.days | dictsort %}
+              {% set midnight = today_at('00:00') +
+                 timedelta(days=(as_datetime(day).date() - now().date()).days) %}
+              {% set row = dict(datetime=midnight.isoformat()) %}
+              {% set daytime = periods | selectattr('is_daytime', 'equalto', true) | list %}
+              {% set nighttime = periods | selectattr('is_daytime', 'equalto', false) | list %}
+              {% set highs = daytime | map(attribute='temperature') | select('number') | list %}
+              {% set lows = nighttime | map(attribute='temperature') | select('number') | list %}
+              {% if highs %}
+                {% set row = dict(row, temperature=highs | max) %}
+              {% endif %}
+              {% if lows %}
+                {% set row = dict(row, templow=lows | min) %}
+              {% endif %}
+
+              {% set pops = periods | map(attribute='precipitation_probability') | select('number') | list %}
+              {% set winds = periods | map(attribute='wind_speed') | select('number') | list %}
+              {% set gusts = periods | map(attribute='wind_gust_speed') | select('number') | list %}
+              {% if pops %}
+                {% set row = dict(row, precipitation_probability=pops | max) %}
+              {% endif %}
+              {% if winds %}
+                {% set row = dict(row, wind_speed=((winds | sum) / (winds | count)) | round(1)) %}
+              {% endif %}
+              {% if gusts %}
+                {% set row = dict(row, wind_gust_speed=gusts | max) %}
+              {% endif %}
+
+              {# Direction from the strongest sustained wind with a direction. #}
+              {% set wind = namespace(speed=-1, bearing=none) %}
+              {% for p in periods %}
+                {% set speed = p.get('wind_speed') %}
+                {% set bearing = p.get('wind_bearing') %}
+                {% if speed is number and speed > wind.speed and bearing is not none %}
+                  {% set wind.speed = speed %}
+                  {% set wind.bearing = bearing %}
+                {% endif %}
+              {% endfor %}
+              {% if wind.bearing is not none %}
+                {% set row = dict(row, wind_bearing=wind.bearing) %}
+              {% endif %}
+
+              {# Significant weather first; otherwise prefer daytime conditions. #}
+              {% set all_conditions = periods | map(attribute='condition') | list %}
+              {% set day_conditions = daytime | map(attribute='condition') | list %}
+              {% set pick = namespace(condition=none) %}
+              {% for c in valid[:11] if c in all_conditions %}
+                {% if pick.condition is none %}
+                  {% set pick.condition = c %}
+                {% endif %}
+              {% endfor %}
+              {% if pick.condition is none %}
+                {% for c in day_conditions if c in valid %}
+                  {% if pick.condition is none %}
+                    {% set pick.condition = c %}
+                  {% endif %}
+                {% endfor %}
+              {% endif %}
+              {% if pick.condition is none %}
+                {% for c in all_conditions if c in valid %}
+                  {% if pick.condition is none %}
+                    {% set pick.condition = c %}
+                  {% endif %}
+                {% endfor %}
+              {% endif %}
+              {% if pick.condition is not none %}
+                {% set row = dict(row, condition=pick.condition) %}
+              {% endif %}
+              {% if highs and lows %}
+                {% set result.rows = result.rows + [row] %}
+              {% endif %}
+            {% endfor %}
+            {{ result.rows }}
+    sensor:
+      - name: "Daily Weather Forecast"
+        default_entity_id: sensor.daily_weather_forecast
+        unique_id: daily_weather_forecast
+        device_class: timestamp
+        state: >-
+          {{ fetched_at if daily | count > 0 else this.attributes.get('issued_at') }}
+        attributes:
+          daily: >-
+            {{ daily if daily | count > 0
+               else this.attributes.get('daily', []) }}
+          twice_daily: >-
+            {{ forecast if daily | count > 0
+               else this.attributes.get('twice_daily', []) }}
+          issued_at: >-
+            {{ fetched_at if daily | count > 0
+               else this.attributes.get('issued_at') }}
+          source_entity: "{{ source }}"
+          source_available: "{{ daily | count > 0 }}"
+          night_assignment: "{{ night_assignment }}"
+          temperature_unit: >-
+            {{ state_attr(source, 'temperature_unit') if daily | count > 0
+               else this.attributes.get('temperature_unit') }}
+          wind_speed_unit: >-
+            {{ state_attr(source, 'wind_speed_unit') if daily | count > 0
+               else this.attributes.get('wind_speed_unit') }}
+          precipitation_unit: >-
+            {{ state_attr(source, 'precipitation_unit') if daily | count > 0
+               else this.attributes.get('precipitation_unit') }}
+          pressure_unit: >-
+            {{ state_attr(source, 'pressure_unit') if daily | count > 0
+               else this.attributes.get('pressure_unit') }}

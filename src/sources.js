@@ -58,12 +58,3 @@ function dailyData(row,c,index,states,units,meta){
   }
   return {data,sources};
 }
-// Keep sustained speed and gust on the same linear scale across displayed days.
-function windInterval(row,src,target){
-  const a=row.wind_speed_override_unit||row.wind_speed_unit||src;
-  const b=row.wind_gust_speed_override_unit||row.wind_gust_speed_unit||row.wind_speed_unit||src;
-  if(isBft(a)||isBft(b))return null;
-  const speed=windValue(firstNumber(row.wind_speed,row.wind),a,target);
-  const gust=windValue(firstNumber(row.wind_gust_speed,row.wind_gust),b,target);
-  return speed!==null&&speed>=0&&gust!==null&&gust>speed?{speed,gust}:null;
-}

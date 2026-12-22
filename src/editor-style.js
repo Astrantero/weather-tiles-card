@@ -65,4 +65,18 @@ summary>small{margin-inline-start:12px}
 .choose [aria-pressed=true]::before{content:"✓ ";font-weight:bold}
 .entity-status{margin:14px 0 3px;font-weight:700;font-size:15px}
 .range-options .wx-option{margin-top:0;font-weight:600}
+
+:host input[role=switch][type=checkbox]{
+ appearance:none;-webkit-appearance:none;box-sizing:border-box;
+ display:inline-block;position:relative;width:44px;min-width:44px;height:26px;
+ background:#647488;border:1px solid #536579;border-radius:20px;cursor:pointer;padding:0;
+ vertical-align:middle;flex:0 0 44px;box-shadow:none
+}
+:host input[role=switch][type=checkbox]:checked{background:#0078b5;border-color:#006697}
+:host input[role=switch][type=checkbox]::before{
+ content:"";position:absolute;display:block;top:3px;left:3px;width:18px;height:18px;
+ background:white;border-radius:50%;transform:none;box-shadow:0 1px 2px #0005
+}
+:host input[role=switch][type=checkbox]:checked::before{transform:translateX(18px)}
+:host input[role=switch][type=checkbox]:checked::after{content:"✓";position:absolute;left:5px;top:2px;color:white;font:700 14px/20px sans-serif}
 `;

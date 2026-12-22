@@ -29,12 +29,14 @@ function temperaturePaint(lo,hi,bands=TEMP_BANDS){
   }
   return stops.length===1?first:"linear-gradient(90deg,"+stops.join(",")+")";
 }
+function showGraphic(c){
+  const pos=c.range_position||"auto";
+  return pos==="body"||pos==="divider"||pos==="auto"&&!c.studio&&["temperature","range"].includes(preset(c));
+}
 function temperatureGraphics(tiles,config,unit){
   const bands=studioBands(config);
   const accents=config.studio?!!config.studio.temperature:preset(config)==="temperature";
-  const location=config.range_position||"auto";
-  const bars=["body","divider"].includes(location)||
-    (location==="auto"&&(config.studio?false:accents||preset(config)==="range"));
+  const bars=showGraphic(config);
   const complete=[];
   for(const tile of tiles){
     const [current,high,low]=tile.temperatures.map(v=>fahrenheit(v,unit));

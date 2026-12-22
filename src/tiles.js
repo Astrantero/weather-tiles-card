@@ -58,7 +58,7 @@ function tileElement(doc, tile, unit, existing, format) {
   const titleFit = Math.min(19, (stacked ? 136 : tile.stale || tile.stamp ? 77 : 130) / Math.max(1, tile.label.length));
   const stampFit = Math.min(10.5, (tile.current ? 78 : 64) / Math.max(1, tile.stamp.length));
   const timeOrDate = tile.stale
-    ? `<span class="wx-stale" title="${html(t("tile.old"))}">${html(t("tile.stale"))}</span>`
+    ? `<span class="wx-time wx-stale" title="${html(t("tile.old"))}">${html(t("tile.stale"))}</span>`
     : tile.stamp ? `<span class="wx-time">${tile.stamp}</span>` : "";
   el.setAttribute("aria-label", [
     tile.label, tile.stamp, tile.rangeLabel, tile.stale ? t("aria.stale") : "",
@@ -75,18 +75,18 @@ function tileElement(doc, tile, unit, existing, format) {
     tracks.push(size);
     parts.push(content);
   }
-  row(tile.icon||tile.precip,"minmax(0,29fr)",`<div class="wx-sky"><span class="wx-pair">${tile.icon ? `<span class="wx-symbol">${tile.sky?"":`<ha-icon icon="${tile.icon}"></ha-icon>`}</span>` : ""}${tile.precip ? '<span class="wx-pop">' + html(tile.precip) + '</span>' : ''}</span></div>`,slots.sky);
+  row(tile.icon||tile.precip,"minmax(calc(27px + var(--icon-extra,0px)),29fr)",`<div class="wx-sky"><span class="wx-pair">${tile.icon ? `<span class="wx-symbol">${tile.sky?"":`<ha-icon icon="${tile.icon}"></ha-icon>`}</span>` : ""}${tile.precip ? '<span class="wx-pop">' + html(tile.precip) + '</span>' : ''}</span></div>`,slots.sky);
   row(high,"minmax(0,32fr)",`<div class="wx-main">${high}</div>`,slots.main);
   row(range,"minmax(0,17fr)",`<div class="wx-sub" style="--fit-sub:${Math.min(17,145/rangeLength)}cqw">${range}</div>`,slots.sub);
   const bar=tile.range;
   row(bar,"16px",`<div><div class="wx-track" title="${html(tile.rangeLabel||"")}"><span style="left:${bar?.left}%;width:${bar?.width}%;${bar?.paint?"background:"+bar.paint:""}"></span>${bar?.dot==null?"":`<i style="left:${bar.dot}%"></i>`}</div></div>`,slots.bar);
   const label=tile.footer||"";
   const action=t("foot.open",{day:tile.label,reading:tile.footerTitle||t("source.noReading")});
-  const footStyle="--foot-max:"+(label.length>11?11:100)+"px;--fit-wind:"+Math.max(8,Math.min(12.8,154/Math.max(1,label.length)))+"cqw;"+(bar&&tile.divider?"border-top:0;":"");
+  const footStyle="--foot-max:"+(label.length>11?11:100)+"px;--fit-wind:"+Math.max(8,Math.min(12.8,154/Math.max(1,label.length)))+"cqw;";
   const foot=tile.choices.length
     ? `<button type="button" class="wx-wind" aria-haspopup="dialog" aria-label="${html(action)}" title="${html(action)}" style="${footStyle}">${html(label||"⋯")}</button>`
     : `<div class="wx-wind"></div>`;
-  row(tile.hasFooter,"minmax(29px,24fr)",foot,slots.foot);
+  row(tile.hasFooter,"minmax(21px,20fr)",foot,slots.foot);
   const link=path?`<a class="wx-link" href="${html(path)}" aria-label="${html(tile.label)}"></a>`:"";
   el.innerHTML = `
     <div class="wx-frame" style="${tile.accent?"--temp-accent:"+tile.accent+";":""}--fit-main:${mainFit}cqw;--fit-title:${titleFit}cqw;--fit-stamp:${stampFit}cqw">

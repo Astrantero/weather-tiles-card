@@ -225,10 +225,9 @@ export function weatherTiles(hass, config, forecast, now = Date.now()) {
   const { observedHigh, observedLow, time, rain, condition, wind, high, readings, expires: nextChange } = current;
   const temperature = (value, from) => convertTemperature(value, from || units.temperature, units.temperature);
   const tiles = [];
-  const intervals=new Map();
+
   const todayFields=fieldsFor(config,"now"), futureFields=fieldsFor(config,"forecast");
   if (config.show_current !== false) {
-    if(config.range_position==="wind")intervals.set("now",windInterval(current.windValues,units.wind,units.wind));
     const clock = time === null || config.show_time === false ? "" : format.time(time);
     let precip = "";
     if (rain !== null && units.rain === "in" && rain >= 0.01) precip = format.number(rain,2,2) + "″";
@@ -247,8 +246,6 @@ export function weatherTiles(hass, config, forecast, now = Date.now()) {
     });
   }
 
-  const issued = firstValidStamp(now, [forecast?.issued]);
-  const expires = staleAt(issued, config.forecast_stale_minutes, 360, 1440);
   const useHigh = config.adjust_high !== false && observedHigh !== null;
   const useLow = config.adjust_low !== false && observedLow !== null;
   // All means all dated days from the chosen entity. Never iterate the gaps.
@@ -259,25 +256,27 @@ export function weatherTiles(hass, config, forecast, now = Date.now()) {
     const date = new Date(base + i * DAY_MS);
     const key = date.toISOString().slice(0, 10);
     const row = map.get(key);
-    if (!row && (i > 0 || !FORECAST_KEYS.some((k) => config[k]) || (!useHigh && !useLow))) continue;
-    const {data}=dailyData(row||{},config,i,state,units,{...attrs,...forecast?.meta,temperature_unit:forecast?.temperatureUnit||forecast?.meta?.temperature_unit||attrs.temperature_unit,wind_speed_unit:forecast?.windUnit||forecast?.meta?.wind_speed_unit||attrs.wind_speed_unit});
-    const source = data.temperature_unit || forecast?.temperatureUnit || forecast?.meta?.temperature_unit || attrs.temperature_unit;
+    if (!row && (i > 0 || (forecast?.type && forecast.type!=="daily") || !FORECAST_KEYS.some(k=>config[k]) || (!useHigh && !useLow))) continue;
+    const feed=forecast?.sources?.get(row)||forecast;
+    const issued=firstValidStamp(now,[feed?.issued,feed?.received]);
+    const expires=staleAt(issued,config.forecast_stale_minutes,360,1440);
+    const {data}=dailyData(row||{},config,i,state,units,{...attrs,...feed?.meta,temperature_unit:feed?.temperatureUnit||feed?.meta?.temperature_unit||attrs.temperature_unit,wind_speed_unit:feed?.windUnit||feed?.meta?.wind_speed_unit||attrs.wind_speed_unit});
+    const source = data.temperature_unit || feed?.temperatureUnit || feed?.meta?.temperature_unit || attrs.temperature_unit;
     let high = temperature(firstNumber(data.temperature, data.high, data.temperature_high), data.temperature_override_unit||source);
     if (i === 0 && useHigh && (high === null || observedHigh > high)) high = observedHigh;
     let low = temperature(firstNumber(data.templow, data.low, data.temperature_low), data.templow_override_unit||source);
     if (i === 0 && useLow && (low === null || observedLow < low)) low = observedLow;
-    if(config.range_position==="wind")intervals.set(key,windInterval(data,forecast?.windUnit||attrs.wind_speed_unit||units.wind,units.wind));
     const pop = firstNumber(data.precipitation_probability, data.precip_probability, data.pop);
     const chance=forecastChance(pop,data.condition,config.precipitation_mode,format);
     tiles.push({
       key, label: i === 0 ? format.t.header("today") : format.weekday(date),
       stamp: config.show_dates === false ? "" : format.date(date), ...skyFields(futureFields,config,format,state[config.forecast_weather_entity]||weather,data.condition),
-      choices:[...measurementChoices("forecast",data,units,source||units.temperature,forecast?.meta||attrs,format),
+      choices:[...measurementChoices("forecast",data,units,source||units.temperature,feed?.meta||attrs,format),
         ...customChoices(config,"forecast",state,key,format)],
       chance, temperatures:[null,high,low],
       high:futureFields.has("high")?high:null, low:futureFields.has("low")?low:null,
       precip:futureFields.has("precipitation_probability")?chance:"",
-      wind: groupedWind(data,forecast?.windUnit||attrs.wind_speed_unit||units.wind,units.wind,format),
+      wind: groupedWind(data,feed?.windUnit||attrs.wind_speed_unit||units.wind,units.wind,format),
       stale: now >= expires, expires,
       path: i === 0 ? config.today_path : config.forecast_path,
     });
@@ -286,17 +285,6 @@ export function weatherTiles(hass, config, forecast, now = Date.now()) {
   resolveFooters(tiles);
   temperatureGraphics(tiles,config,units.temperature);
   const visible=tiles.filter(t=>t.high!==null||t.low!==null||t.observedHigh!=null||t.footer||t.icon||t.precip||t.range);
-  if(config.range_position==="wind"){
-    const peak=Math.max(1,...visible.map(t=>intervals.get(t.key)?.gust||0));
-    for(const tile of visible){
-      const interval=intervals.get(tile.key);
-      if(tile.selected!=="wind"||!interval)continue;
-      const {speed,gust}=interval;
-      tile.range={left:100*speed/peak,width:100*(gust-speed)/peak,dot:null};
-      tile.rangeLabel=format.t("wx.interval",{speed:format.number(speed,0,1),gust:format.number(gust,0,1),unit:units.wind});
-
-    }
-  }
   return {tiles:visible, temperatureUnit:units.temperature,hasForecast:map.size>0,current,units,format};
 }
 

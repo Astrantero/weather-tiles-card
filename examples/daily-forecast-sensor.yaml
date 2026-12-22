@@ -1,0 +1,64 @@
+# Weather Tiles Card — daily forecast sensor
+# Change weather.example_forecast to your existing forecast weather entity.
+# Choose this OR the hourly-to-daily example, not both.
+
+template:
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        hours: "/1"
+      - trigger: state
+        entity_id: weather.example_forecast
+        from: "unavailable"
+      - trigger: state
+        entity_id: weather.example_forecast
+        from: "unknown"
+    actions:
+      - variables:
+          source: weather.example_forecast
+          response: {}
+      - action: weather.get_forecasts
+        target:
+          entity_id: "{{ source }}"
+        data:
+          type: daily
+        response_variable: response
+        continue_on_error: true
+      - variables:
+          forecast: >-
+            {{ response.get(source, {}).get('forecast', [])
+               if response is mapping else [] }}
+          fetched_at: "{{ now().isoformat() }}"
+      - variables:
+          daily: >-
+            {{ forecast if forecast is sequence and forecast is not string
+               and forecast is not mapping else [] }}
+    sensor:
+      - name: "Daily Weather Forecast"
+        default_entity_id: sensor.daily_weather_forecast
+        unique_id: daily_weather_forecast
+        device_class: timestamp
+        state: >-
+          {{ fetched_at if daily | count > 0 else this.attributes.get('issued_at') }}
+        attributes:
+          daily: >-
+            {{ daily if daily | count > 0
+               else this.attributes.get('daily', []) }}
+          issued_at: >-
+            {{ fetched_at if daily | count > 0
+               else this.attributes.get('issued_at') }}
+          source_entity: "{{ source }}"
+          source_available: "{{ daily | count > 0 }}"
+          temperature_unit: >-
+            {{ state_attr(source, 'temperature_unit') if daily | count > 0
+               else this.attributes.get('temperature_unit') }}
+          wind_speed_unit: >-
+            {{ state_attr(source, 'wind_speed_unit') if daily | count > 0
+               else this.attributes.get('wind_speed_unit') }}
+          precipitation_unit: >-
+            {{ state_attr(source, 'precipitation_unit') if daily | count > 0
+               else this.attributes.get('precipitation_unit') }}
+          pressure_unit: >-
+            {{ state_attr(source, 'pressure_unit') if daily | count > 0
+               else this.attributes.get('pressure_unit') }}

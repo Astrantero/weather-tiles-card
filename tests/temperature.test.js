@@ -40,16 +40,16 @@ test("actual NOW temperature is independent of measured extremes and TODAY uses 
  assert.equal(run({...config,adjust_low:false,adjust_high:false})[1].accent,bandFor(32)[2]);
  assert.deepEqual(run(config,{},"°C").map(x=>x.range),[n.range,t.range]);
 });
-test("labels may be hidden, any preset can show bars and wind keeps a separate scale",()=>{
+test("labels may be hidden, any preset can show bars and retired dividers stay off",()=>{
  const config={observed_high_entity:"sensor.max",observed_low_entity:"sensor.min",now_elements:["icon"],forecast_elements:["icon"]};
  for(const preset of ["signature","gold","clear","range","station","daylight","minimal","contrast","temperature"]){
    const tiles=run({...config,preset,range_position:"divider"});
-   assert.ok(tiles.every(t=>t.high===null&&t.low===null&&t.range.paint&&t.divider));
+   assert.ok(tiles.every(t=>t.high===null&&t.low===null&&t.range.paint&&!t.divider));
    assert.equal(!!tiles[1].accent,preset==="temperature");
  }
  assert.ok(run({...config,range_position:"off"}).every(t=>!t.range&&t.accent));
  const wind=run({range_position:"wind"},{wind_speed:4,wind_gust_speed:11})[1];
- assert.ok(wind.range&&!wind.range.paint&&wind.accent);
+ assert.ok(!wind.range&&wind.accent);
 });
 test("one temperature gives an outline, equal values give a single color, missing bounds never invent a range",()=>{
  const t=run({},{templow:null})[1];

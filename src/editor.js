@@ -218,7 +218,7 @@ class WeatherEditor extends ELEMENT {
       number.onkeydown = e => { if (e.key === "Enter") number.blur(); };
       if (age) {
         const toggle = document.createElement("input");
-        toggle.type = "checkbox";
+        toggle.type = "checkbox";toggle.setAttribute("role","switch");
         toggle.checked = !!value;
         toggle.setAttribute("aria-label",this.t("aria.enable",{name:title}));
         toggle.onchange = () => {
@@ -244,7 +244,7 @@ class WeatherEditor extends ELEMENT {
       };
       code.onblur = () => { code.value = hex(this.values[key]); };
     } else if (s.boolean) {
-      box.innerHTML = '<input type="checkbox">';
+      box.innerHTML = '<input type="checkbox" role="switch">';
       box.firstChild.checked = value;
       box.firstChild.onchange = e => this.edit(key, e.target.checked);
       head.append(box);
@@ -307,49 +307,13 @@ class WeatherEditor extends ELEMENT {
     if(this.ready)this.render();
   }
   stopPreview(){
-    if(!this.pendingPreview)return;
-    const session=this.pendingPreview;
+    this.pendingPreview?.close();
     this.pendingPreview=null;
-    session.closed=true;
-    if(session.release)Promise.resolve().then(session.release).catch(()=>{});
   }
-  // Inspect provider-specific daily fields only while the forecast panel is open.
   watchExtras(){
-    const hass=this._hass, c=this.config;
-    const ids=[...new Set([c.forecast_weather_entity,c.entity].filter(Boolean))];
-    if(this.tab!=="Weather"||this.kind!=="forecast"||!ids.length||!hass.connection?.subscribeMessage){
-      this.stopPreview();
-      return;
-    }
-    const sensor=hass.states?.[c.forecast_entity];
-    const rows=sensorForecast(sensor).rows;
-    const calendar=homeCalendar(hass.config?.time_zone||"UTC");
-    const today=calendar.keyFor(Date.now());
-    const end=Date.parse(today)+forecastDays(c)*DAY_MS;
-    if(rows.some(row=>{
-      const key=calendar.keyForValue(row?.datetime||row?.date,c.utc_midnight_is_date);
-      return key&&key>=today&&Date.parse(key)<end&&usableRow(row);
-    })){
-      this.stopPreview();
-      return;
-    }
-    const key=ids.join(",");
-    if(this.pendingPreview?.id===key&&this.pendingPreview.connection===hass.connection)return;
-    this.stopPreview();
-    const sub=this.pendingPreview={id:key,connection:hass.connection,keys:[]};
-    const releases=[];
-    sub.release=()=>Promise.allSettled(releases.map(fn=>Promise.resolve().then(fn)));
-    const fields=sub.feeds=new Map();
-    for(const id of ids){
-      const flags=hass.states?.[id]?.attributes?.supported_features;
-      if(typeof flags==="number"&&!(flags&FORECAST_DAILY))continue;
-      Promise.resolve().then(()=>sub.closed?null:sub.connection.subscribeMessage(event=>{
-        if(sub.closed)return;
-        const rows=Array.isArray(event?.forecast)?event.forecast:[];
-        if(!equal(rows,fields.get(id))){fields.set(id,rows);this.updateReadings()}
-      },{type:"weather/subscribe_forecast",entity_id:id,forecast_type:"daily"}))
-        .then(fn=>{if(sub.closed)return fn?.();if(typeof fn==="function")releases.push(fn)}).catch(()=>{});
-    }
+    if(this.tab!=="Weather"||this.kind!=="forecast"||!this.sectionOpen)return this.stopPreview();
+    if(!this.pendingPreview)this.pendingPreview=new ForecastSession(()=>this.updateReadings());
+    this.pendingPreview.sync(this._hass,this.config,Date.now());
   }
   selectPreset(key){
     if(!hasOwn(PRESETS,key))return;
@@ -425,11 +389,10 @@ class WeatherEditor extends ELEMENT {
   previewFeed(){
     const c=this.config,states=this._hass.states,cal=homeCalendar(this._hass.config?.time_zone||"UTC");
     const today=cal.keyFor(Date.now()),first=Date.parse(today);
-    const ids=[c.forecast_entity,c.forecast_weather_entity,c.entity].filter(Boolean);
-    let extras=[];
-    for(const id of ids){
-      const rows=id===c.forecast_entity?sensorForecast(states[id]).rows:this.pendingPreview?.feeds?.get(id)||[];
-      extras.push(...discover(rows));
+    const selected=this.pendingPreview?.chosen;
+    let extras=discover(this.pendingPreview?.extras||[]);
+    if(selected){
+      const {id,rows}=selected;
       const byDay=new Map();
       for(const row of rows){
         const date=cal.keyForValue(row?.datetime||row?.date,c.utc_midnight_is_date);
@@ -448,7 +411,9 @@ class WeatherEditor extends ELEMENT {
     if(!offsets.length)offsets.push(0);
     const day=this.day=!now&&allPeriods(c)?(offsets.includes(this.day)?this.day:offsets[0]):Math.min(this.day||0,Math.max(0,forecastDays(c)-1));
     const raw=now?states[c.entity]:preview.byDay.get(day);
-    const provider=now?c.entity:preview.id;
+    const selectedFeed=this.pendingPreview?.chosen;
+    const dayFeed=selectedFeed?.sources?.get(raw)||selectedFeed;
+    const provider=now?c.entity:dayFeed?.id||preview.id;
     const {current,format,units}=weatherTiles(this._hass,c,null);
     const fmt=format||presentation(this._hass,this._hass.config?.time_zone||"UTC");
     const meta=states[provider]?.attributes||{};
@@ -472,7 +437,11 @@ class WeatherEditor extends ELEMENT {
     }
     const note=(parent,msg)=>{const e=document.createElement("small");e.textContent=msg;parent.append(e)};
     note(root,t(this.overview?"edit.overview":menu?"foot.help":"foot.bodyHelp"));
-    if(!now)note(root,t("wx.daily"));
+    if(!now){
+      note(root,t("wx.daily"));
+      const feed=dayFeed;
+      if(feed)note(root,feed.id+" · "+t("feed."+feed.type));
+    }
     const footerKeys=["none",...choices.filter(k=>!hidden.has(k)),...custom.filter(a=>a.enabled!==false).map(customId)];
     const friendly=a=>a.name||states[a.entity]?.attributes?.friendly_name||a.entity;
     if(menu&&!this.overview)this.dropdown(root,"footer-content",t("foot.default"),footerKeys.map(k=>[k,k==="none"?t("wx.none"):k.startsWith("sensor:")?friendly(custom.find(a=>customId(a)===k)):title(k)]),footer,v=>this.change({[kind+"_footer"]:v}));
@@ -517,7 +486,7 @@ class WeatherEditor extends ELEMENT {
       });
       if(valid&&id){
         const label=document.createElement("label"),cb=document.createElement("input");
-        cb.type="checkbox";cb.id="fallback-"+k;cb.checked=fallback;
+        cb.type="checkbox";cb.setAttribute("role","switch");cb.id="fallback-"+k;cb.checked=fallback;
         cb.onchange=()=>this.change({[fallbackKey]:{...c[fallbackKey],[key]:cb.checked}});
         label.append(cb,t("wx.fallback",{provider}));box.append(label);
       }
@@ -685,13 +654,6 @@ class WeatherEditor extends ELEMENT {
       studioNode(legacy,"summary","Previous appearance controls · 0.4.1");
       studioNode(legacy,"div").id="legacy-inner";
       this.appearancePanel();
-      const group=document.createElement("div");group.className="range-options";
-      this.$("legacy").append(group);
-      this.dropdown(group,"range-position",this.t("wx.position"),
-        ["auto","body","divider","wind","off"].map(v=>[v,this.t(v==="wind"?"wx.windRange":"wx."+v)]),
-        this.config.range_position||"auto",v=>this.change({range_position:v==="auto"?null:v}));
-      const hint=document.createElement("small");
-      hint.textContent=this.t("edit.range");group.append(hint);
     }
     const sections=groups.filter(g=>g.tab===this.tab);
     if(this.tab==="Weather")sections.sort((a,b)=>["general","forecast","daily"].indexOf(a.id)-["general","forecast","daily"].indexOf(b.id));

@@ -1,6 +1,6 @@
 # Weather Tiles Card configuration
 
-> For 0.5.0, start with [the setup guide](README.md). This compatibility reference covers the earlier YAML options. Appearance presets from 0.4.1 apply when the studio key is absent. Use all_days: true for every available date, or forecast_days: 0 through 14 for a fixed span.
+> For 0.5.1, start with [the setup guide](README.md). This compatibility reference covers the earlier YAML options. Appearance presets from 0.4.1 apply when the studio key is absent. Use all_days: true for every available date, or forecast_days: 0 through 14 for a fixed span.
 
 
 [setup guide](README.md) · [Release notes](CHANGELOG.md)
@@ -29,7 +29,7 @@ If a selected value is missing on one day, that date stays empty or shows a tapp
 
 ## Custom forecast sensors
 
-**Adding one measurement?** Keep your normal weather entity. Use **Weather → Entities → Forecasts → Footer entities → Add a custom sensor**. Choose a sensor, optionally name it, then select it as the default or tap a forecast footer. A custom measurement needs existing forecast days.
+**Adding one measurement?** Keep your normal weather entity. Use **Weather → Forecast Entities → Footer entities → Add a custom sensor**. Choose a sensor, optionally name it, then select it as the default or tap a forecast footer. A custom measurement needs existing forecast days.
 
 The sensor can have a state of `ready`. In Developer Tools → States, check its **attributes** for a real list like this. Dates below are examples.
 
@@ -63,7 +63,7 @@ custom_sensors:
 
 The `custom_sensors` block is optional. A NOW sensor supplies its current state. A forecast sensor supplies dated values. Set `enabled: false` on a custom entry to keep its settings while removing it from the picker.
 
-**Supplying the entire forecast?** Set the daily sensor under **Weather → Forecast** using `forecast_entity`. Give the sensor a state such as `ready` and attributes like these.
+**Supplying the entire forecast?** Set the forecast sensor under **Weather → Forecast Entities** using `forecast_entity`. Give the sensor a state such as `ready` and attributes like these.
 
 ```json
 {
@@ -184,13 +184,13 @@ A percentage is the probability of precipitation. The amount is the predicted ac
 | `observation_time_entity` | Optional timestamp with time zone or Unix seconds. Otherwise NOW uses the temperature timestamp or the latest available value time. |
 | `observed_high_entity`, `observed_low_entity`, `rain_today_entity` | Supply today's measured extremes and accumulated rain. Use sensors that reset daily. The card does not calculate extremes from recorder history. |
 | `adjust_high`, `adjust_low` | Both default to true. TODAY takes the higher high and lower low, even if the observations are hidden. Other dates stay unchanged. |
-| `forecast_weather_entity` | Optional second weather entity for daily forecasts. |
-| `forecast_entity` | Optional sensor with a `daily` attribute containing a list of dated objects. Each needs `date` or `datetime`. Common values include `temperature`, `templow`, `condition` and `precipitation_probability`. |
+| `forecast_weather_entity` | Optional second weather entity for forecasts. |
+| `forecast_entity` | Optional sensor with a `daily`, `twice_daily` or `hourly` list. See [supported sensor formats](docs/forecast-sources.md). |
 | `utc_midnight_is_date` | Defaults to false. Turn on if your weather entity uses midnight UTC as a calendar date and forecasts appear one day early. |
 
 ### More station values
 
-Use **Weather → Entities → NOW → Footer entities** to edit these sources. You can change a sensor without displaying it.
+Use **Weather → Current Conditions (NOW) Entities → Footer entities** to edit these sources. You can change a sensor without displaying it.
 
 | Measurement | Sensor setting | Element key |
 | --- | --- | --- |
@@ -211,7 +211,7 @@ Use a sensor or numeric helper reporting the appropriate units. Percentages use 
 
 **Daily measurements** must belong to today in Home Assistant’s time zone. The card checks measurement date, date, observation time, last reset and last update in that order for sensors. An unchanged daily high can remain useful for hours. Rain displays from 0.01 inch or its metric equivalent.
 
-**Forecasts** use the first usable daily list from the daily sensor, the separate forecast weather entity or the primary weather entity, in that order. The card skips missing dates. It does not combine dates from multiple feeds.
+**Forecasts** prefer daily, then hourly, then twice daily. For matching formats use the forecast sensor first, followed by the forecast weather entity and then the main entity. [Input formats and calculation rules](docs/forecast-sources.md).
 
 ## Automatic measurement units
 
@@ -234,8 +234,9 @@ Changing the profile language leaves the system measurement units, selected sens
 - The fallback checkbox appears only with an override and a corresponding weather entity value. For NOW set `now_fallback: {temperature: false}` to prevent weather entity substitution for temperature. A valid but old value can still show its stale marker. Sensor-only values become blank if unavailable.
 - Under Forecasts, choose a day before setting an override. Day 0 means today, day 1 means tomorrow, and so on. Use sensors that advance with the forecast. An override replaces just one field of an existing dated forecast. Forecast visibility, labels and fallback policy apply across all days. The icon and condition share the `condition` source.
 - Additional scalar attributes appear when supplied. Set labels with `now_labels` or `forecast_labels`. Map weather entity extras under `attribute_sensors` by their `attr:` key. Use **Add a custom sensor** on NOW for an unrelated station value. Omit its name to inherit the friendly name.
-- **Weather → Entities → Forecasts → Primary entities → Precipitation chance** controls forecast percentages. `precipitation_mode` defaults to `smart` even when omitted. Smart shows 10% and above, plus smaller positive values for hail, lightning, thunderstorms with rain, pouring, rain, snow or mixed rain and snow. Zero and missing values stay hidden. `always` includes reported zeros. `off` suppresses forecast chance throughout. The same filter applies to Footer entities. The separate checkboxes control where a value is offered. NOW rain totals and forecast amounts are independent.
-- **Appearance → Range graphic** accepts `range_position` values `body`, `divider`, `wind` or `off`. Omit it to follow the preset. Divider places the low-to-high bar immediately above the footer in place of the line. A missing endpoint suppresses the bar. NOW uses observed extremes and marks the current temperature. For a wind footer, `wind` draws the interval from sustained speed to gust on a shared scale starting at zero. Both measurements must be present, in convertible units and the gust must exceed the sustained speed. Otherwise the usual divider remains. Icon size ranges from 17 to 36 px with 27 px as the starting value. Sizes scale with the tile.
+- **Weather → Forecast Entities → Primary entities → Precipitation chance** controls forecast percentages. `precipitation_mode` defaults to `smart` even when omitted. Smart shows 10% and above, plus smaller positive values for hail, lightning, thunderstorms with rain, pouring, rain, snow or mixed rain and snow. Zero and missing values stay hidden. `always` includes reported zeros. `off` suppresses forecast chance throughout. The same filter applies to Footer entities. The separate checkboxes control where a value is offered. NOW rain totals and forecast amounts are independent.
+- **Appearance → Temperature Range Graphic** shows the bar below temperatures. Set `range_position` to `body` or `off`. Legacy `divider` moves below temperatures. Legacy `wind` is ignored.
+- Under **Weather**, choose the NOW or Forecast section and open Primary Entities to show or hide observation time or dates. Icon size ranges from 17 to 54 px, subject to space on narrow tiles.
 
 ## Temperature Accents
 
@@ -243,7 +244,7 @@ Select **Appearance → Temperature Accents** or set `preset: temperature`. Keep
 
 NOW uses the current temperature. Forecasts compare the **unrounded** high and low after applying any TODAY corrections. The value farther from 65°F wins, with the high winning exact ties. A single available extreme can still color the outline. A missing temperature has no temperature accent. For example, 90° and 25° produces a cold outline because the low is 40° below 65°, while the high is only 25° above it.
 
-Every temperature bar uses the same fixed bands across all presets. A bar requires both endpoints, including daily station observations on NOW. Hide the labels if you like. All visible days share a scale, and a dot shows the current value on NOW. Setting `range_position: off` keeps just the outline on Temperature Accents. The wind divider keeps its own styling.
+Temperature bars and outlines share a customizable scale. A bar requires both endpoints, including daily station observations on NOW. Hide the labels if you like. All visible days share a scale, and a dot shows the current value on NOW. Setting `range_position: off` keeps just the outline on Temperature Accents. The wind divider keeps its own styling.
 
 Units follow Home Assistant. Band limits below are inclusive upper bounds in Fahrenheit. Equivalent temperatures keep the same colors in Celsius.
 
@@ -309,10 +310,10 @@ Selecting a preset replaces style overrides and keeps sources, navigation and la
 
 - Assign local dashboard paths to `now_path`, `today_path` and `forecast_path`. For example, use `/dashboard-home/weather`. Empty paths disable navigation.
 - `now_stale_minutes` defaults to 60 with a maximum of 180. `forecast_stale_minutes` defaults to 360 with a maximum of 1440. The editor shows forecast ages in hours. Zero disables a limit.
-- STALE replaces the time or date when a known age exceeds its limit. A weather forecast needs an issue or generation time. A daily sensor can use its last update.
+- STALE replaces the time or date at its normal size. Forecasts use issue or generation time, then the sensor update time or, for an undated live feed, the time this card first received or last saw changed forecast data. Identical updates do not reset that timer. Reloading starts a new session for undated feeds. NOW uses visible observations. A missing observation timestamp cannot establish age.
 
 ## Troubleshooting
 
-- **Forecast missing** Check that your weather entity supports daily forecasts, the selected days include data and at least one forecast value is enabled.
+- **Forecast missing** Check that your weather entity supports daily, twice-daily or hourly forecasts, the selected days include data and at least one forecast value is enabled.
 - **Unexpected temperature** Open Weather → Entities → View all sources, check sensor freshness and units, then check Daily observations for TODAY’s corrections.
 - **Old editor** Reload the dashboard and check for duplicate production resources. In the browser console, `customElements.get("weather-tiles-card")?.version` should return `0.4.1`.

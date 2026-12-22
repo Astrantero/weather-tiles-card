@@ -130,11 +130,11 @@ ha-card { background: none; border: 0; box-shadow: none; }
   font-size: min(calc(var(--wind) * 1px),var(--foot-max,100px)); font-weight: var(--body-weight); font-style: normal;
   color: var(--wind-color); background: var(--foot); border-top: var(--local-divider,var(--divider)); box-sizing: border-box;
 }
-.wx-track{position:relative;width:80%;height:5px;border-radius:6px;background:#8da3ba54}
-.wx-track span{box-shadow:0 0 0 1px #06193366}
+.wx-track{position:relative;width:86%;height:8px;border-radius:6px;background:#8da3ba54}
+.wx-track span{box-shadow:0 0 0 1px #061933aa,0 0 0 2px #ffffff66}
 .wx-track span,.wx-track i{display:block;position:absolute;height:100%;border-radius:6px}
 .wx-track span{background:linear-gradient(90deg,#7ed7ff,#ffd700)}
-.wx-track i{height:7px;width:7px;top:50%;transform:translate(-50%,-50%);background:white;border:1px solid #071a40}
+.wx-track i{height:10px;width:10px;top:50%;transform:translate(-50%,-50%);background:white;border:1px solid #071a40}
 #rows.theme .wx-track span{background:var(--primary-color,#0085ca)}
 #rows.theme .wx-now .wx-header,#rows.clear .wx-now .wx-header{color:var(--primary-color,#007bb5)}
 #rows.theme:not(.clear) .wx-now{box-shadow:inset 0 0 0 2px var(--primary-color,#0085ca);border-radius:var(--radius)}
@@ -148,13 +148,8 @@ ha-card { background: none; border: 0; box-shadow: none; }
   /* Give two-digit local times a margin and reserve room for the age label. */
   .wx-time { font-size: min(calc(var(--stamp) * var(--scale)), var(--fit-stamp)); }
   .wx-now .wx-time { font-size: min(calc(var(--stamp) * var(--scale)), var(--fit-stamp), 9.7cqw); }
-  .wx .wx-header.wx-expired {
-    font-size: min(calc(var(--title) * var(--scale)), 16.5cqw);
-    letter-spacing: .01em;
-    gap:0;
-  }
-  .wx-expired .wx-stale { font-size: min(calc(var(--stamp) * var(--scale)), 9cqw); }
-  .wx .wx-sky { font-size: calc(var(--amount) * var(--scale)); --wx-ico: calc(var(--symbol) * var(--scale)); }
+  .wx .wx-sky { font-size: calc(var(--amount) * var(--scale)); --wx-ico: min(calc(var(--symbol) * var(--scale)),calc(29px + var(--icon-extra,0px)),54px); }
+  .wx .wx-sky .wx-pair:has(.wx-pop){--wx-ico:min(calc(var(--symbol) * var(--scale)),calc(29px + var(--icon-extra,0px)),54px,56cqw)}
   .wx .wx-sky .wx-pair { gap: min(var(--icon-gap), 14cqw); }
   .wx-main { font-size: min(calc(var(--main) * var(--scale)), var(--fit-main), calc(var(--main) * 1.3px), 54px); }
   .wx-sub { font-size: min(calc(var(--low) * var(--scale)), calc(var(--scale)*16.3), var(--fit-sub)); }
