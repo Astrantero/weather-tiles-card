@@ -1,6 +1,8 @@
 # Weather Tiles Card by Astrantero
 
-**Put your station’s current conditions next to a forecast you trust. Choose the details, the layout and the look.**
+[![Open in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Astrantero&repository=weather-tiles-card&category=plugin)
+
+**Put your weather station’s current conditions next to a forecast you trust. Choose the details, the layout and the look.**
 
 Weather Tiles Card is a configurable Home Assistant dashboard card. Start with a single weather entity, use individual station sensors for NOW, or combine the two. Choose a station thermometer and keep everything else from your weather service. Tap a footer to swap wind for humidity across the outlook.
 
